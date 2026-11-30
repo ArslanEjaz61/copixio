@@ -132,12 +132,16 @@ async function dailyLossHit(g) {
 async function openTrade(signalId) {
   const sig = await Signal.findOneAndUpdate({ _id: signalId, outcome: "queued" }, { $set: { outcome: "processing" } }, { new: true }).lean();
   if (!sig) return; // already handled
-  const [user, g] = await Promise.all([User.findById(sig.userId).lean(), Group.findById(sig.groupId).lean()]);
-  if (!user || !g) return skip(sig, "the group no longer exists", null);
+  const [user, g0] = await Promise.all([User.findById(sig.userId).lean(), Group.findById(sig.groupId).lean()]);
+  if (!user || !g0) return skip(sig, "the group no longer exists", null);
+  // 1 Dec: a manual entry carries the exchange / market / size / leverage chosen when it was placed (the hidden group
+  // only keeps the last choice, so a second entry placed before this one is picked up could not change it)
+  const mr = g0.manual ? sig.parsed?.rules : null;
+  const g = mr ? { ...g0, exchangeId: mr.exchangeId, market: mr.market, sizeMode: "fixed", sizeUsdt: mr.sizeUsdt, leverage: mr.leverage, notOnSpot: "skip" } : g0;
   if (user.botPaused) return skip(sig, "the bot is paused", user, false);
   const pl = planOf(user);
   if (pl === "none") return skip(sig, "no plan is active", user, false);
-  if (!g.enabled || !g.exchangeId) return skip(sig, "this group is switched off", user, false);
+  if ((!g.enabled && !g.manual) || !g.exchangeId) return skip(sig, "this group is switched off", user, false); // 1 Dec: manual entries
   const p = sig.parsed;
   const market = g.market || "spot";
   const side = p?.side === "short" ? "short" : p?.side === "long" ? "long" : null;
@@ -151,7 +155,7 @@ async function openTrade(signalId) {
   }
   if (p.fx) return skip(sig, "a forex / gold signal; this group trades crypto (connect MetaTrader 5 to trade it)", user, false);
   // 27 Nov: "trade only my favourites" (Favourites page). Off by default; crypto only (MT5 returned above).
-  if (user.favOnly && !isFav(user.favCoins, p.base)) return skip(sig, `${p.base} is not in your favourites list`, user, false);
+  if (user.favOnly && !g.manual && !isFav(user.favCoins, p.base)) return skip(sig, `${p.base} is not in your favourites list`, user, false); // a manual entry is the user's own choice
   // which legs this signal opens
   const legs = market === "spot" ? (side === "long" ? ["spot"] : []) : market === "futures" ? ["futures"] : side === "long" ? ["spot", "futures"] : ["futures"];
   if (!legs.length) return skip(sig, "a short signal; this group trades spot only (choose Futures or Both to trade shorts)", user, false);
@@ -163,6 +167,14 @@ async function openTrade(signalId) {
   for (const leg of legs) {
     const r = await (leg === "spot" ? openSpot(sig, user, g, conn, p, pl) : openFutures(sig, user, g, conn, p, pl, side))
       .catch((e) => ({ error: e.message }));
+    // 1 Dec: a spot-only group whose coin is not on spot (Q, LYN, FIGHT are Binance futures only) opens the long on
+    // futures instead, at the group's leverage, when the group says so ("If the coin is not on spot": Futures / Skip)
+    if (leg === "spot" && r.notListed && market === "spot" && (g.notOnSpot || "futures") === "futures" && futuresFor(conn)) {
+      const f = await openFutures(sig, user, g, conn, p, pl, side, true).catch((e) => ({ error: e.message }));
+      const why = (s) => `not on spot; on futures: ${s}`;
+      results.push({ leg: "futures", ...f, ...(f.skip ? { skip: why(f.skip) } : {}), ...(f.error ? { error: why(f.error) } : {}) });
+      continue;
+    }
     results.push({ leg, ...r });
   }
   const tag = (r) => (legs.length > 1 ? `${r.leg}: ` : "");
@@ -179,7 +191,7 @@ async function openSpot(sig, user, g, conn, p, pl) {
   const ex = adapterFor(conn);
   const symbol = ex.symbolFor(p.base);
   const info = await ex.info(symbol).catch(() => null);
-  if (!info) return { skip: `${p.base}/USDT is not traded on ${exName(conn)}` };
+  if (!info) return { skip: `${p.base}/USDT is not traded on ${exName(conn)}`, notListed: true };
 
   if ((await Trade.countDocuments({ userId: user._id, status: { $in: LIVE } })) >= PLANS[pl].open) return { skip: `your plan allows ${PLANS[pl].open} open trades at a time` };
   const openGroup = await Trade.countDocuments({ groupId: g._id, status: { $in: LIVE } });
@@ -233,7 +245,7 @@ async function adopt(tradeId, buy, info, ex, symbol, stop, clientId) {
 }
 
 // futures: long or short, isolated margin at the group's leverage
-async function openFutures(sig, user, g, conn, p, pl, side) {
+async function openFutures(sig, user, g, conn, p, pl, side, notOnSpot = false) {
   const fut = futuresFor(conn);
   if (!fut) return { skip: `futures on ${exName(conn)} are not supported by Copixio yet (Binance, KuCoin, OKX, Bitget and HTX are)` };
   const symbol = fut.symbolFor(p.base);
@@ -298,7 +310,7 @@ async function openFutures(sig, user, g, conn, p, pl, side) {
   }
   await adoptFutures(trade._id, fill, info);
   log(`OPEN ${side.toUpperCase()} ${conn.exchange} ${symbol} ${fill.qty} @ ${fill.avg} (${fx(fill.usdt)} USDT, ${lev}x) stop ${pl2.stop}`);
-  await notify(user, `✅ <b>${long ? "Long" : "Short"} ${esc(p.base)}</b> on ${exName(conn)} futures, ${lev}x isolated\nMargin ${fx(margin)} USDT (position ${fx(fill.usdt)}) @ ${pp(fill.avg)}\nStop ${pp(pl2.stop)}\nTargets ${pl2.targets.map((t) => pp(t.price)).join(" · ")}\nGroup: ${esc(g.title)}`);
+  await notify(user, `✅ <b>${long ? "Long" : "Short"} ${esc(p.base)}</b> on ${exName(conn)} futures, ${lev}x isolated${notOnSpot ? " (the coin is not on spot)" : ""}\nMargin ${fx(margin)} USDT (position ${fx(fill.usdt)}) @ ${pp(fill.avg)}\nStop ${pp(pl2.stop)}\nTargets ${pl2.targets.map((t) => pp(t.price)).join(" · ")}\nGroup: ${esc(g.title)}`);
   return { tradeId: trade._id };
 }
 

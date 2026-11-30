@@ -24,7 +24,7 @@ export default async function Dashboard({ searchParams }) {
   const [closed, open, groups, exchanges, tg, signals] = await Promise.all([
     Trade.find({ userId: user._id, status: "closed", closedAt: { $gte: since } }, { pnlUsdt: 1, groupId: 1, base: 1, outcome: 1, closedAt: 1, costUsdt: 1, exchange: 1 }).sort({ closedAt: -1 }).lean(),
     Trade.find({ userId: user._id, status: { $in: ["opening", "open", "closing"] } }).sort({ createdAt: -1 }).lean(),
-    Group.find({ userId: user._id }, { title: 1, kind: 1, enabled: 1 }).lean(),
+    Group.find({ userId: user._id }, { title: 1, kind: 1, enabled: 1, manual: 1 }).lean(),
     Exchange.find({ userId: user._id }, { exchange: 1, env: 1, status: 1, label: 1 }).lean(),
     Telegram.findOne({ userId: user._id, status: "connected" }, { _id: 1 }).lean(),
     Signal.aggregate([{ $match: { userId: user._id, createdAt: { $gte: since } } }, { $group: { _id: "$outcome", n: { $sum: 1 } } }]),
@@ -37,9 +37,11 @@ export default async function Dashboard({ searchParams }) {
   const worst = closed.reduce((m, t) => (t.pnlUsdt < (m?.pnlUsdt ?? Infinity) ? t : m), null);
   const sig = Object.fromEntries(signals.map((s) => [s._id, s.n]));
   const signalsSeen = signals.reduce((a, s) => a + s.n, 0);
-  const channels = groups.filter((g) => g.kind === "channel").length, grps = groups.length - channels, trading = groups.filter((g) => g.enabled).length;
+  // 1 Dec: the hidden "Manual entry" group is not a Telegram group: its results show, it is not counted as one
+  const tgGroups = groups.filter((g) => !g.manual);
+  const channels = tgGroups.filter((g) => g.kind === "channel").length, grps = tgGroups.length - channels, trading = tgGroups.filter((g) => g.enabled).length;
 
-  const byGroup = new Map(groups.map((g) => [String(g._id), { title: g.title, enabled: g.enabled, trades: 0, won: 0, lost: 0, pnl: 0 }]));
+  const byGroup = new Map(groups.map((g) => [String(g._id), { title: g.title, enabled: g.enabled || !!g.manual, trades: 0, won: 0, lost: 0, pnl: 0 }]));
   for (const t of closed) {
     const r = byGroup.get(String(t.groupId));
     if (!r) continue;

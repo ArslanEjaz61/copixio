@@ -12,7 +12,7 @@ const tone = (s) => TONES[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt
 const initials = (t) => String(t || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "#";
 const Avatar = ({ title, size = 36 }) => <span className="av" style={{ background: tone(title), width: size, height: size }} aria-hidden="true">{initials(title)}</span>;
 
-const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, maxEntryGapPct: 2, market: "spot", leverage: 5, lots: 0.01, riskUsd: 0 };
+const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, maxEntryGapPct: 2, market: "spot", notOnSpot: "futures", leverage: 5, lots: 0.01, riskUsd: 0 };
 const MARKET_HINT = {
   spot: "Long (buy) signals are bought on spot. Short signals are skipped.",
   futures: "Long and short signals are opened on USDT futures with your leverage, isolated margin.",
@@ -90,11 +90,18 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
           <div className="field"><label>Trade signals on</label>
             <Seg value={g.market} onChange={set("market")} options={[["spot", "Spot"], ["futures", "Futures"], ["both", "Both"]]} />
             <span className="hint">{MARKET_HINT[g.market]}</span>
+            {g.market === "spot" && (
+              <>
+                <label style={{ marginTop: 12 }}>If the coin is not on spot</label>
+                <Seg value={g.notOnSpot} onChange={set("notOnSpot")} options={[["futures", "Open on futures"], ["skip", "Skip"]]} />
+                <span className="hint">{g.notOnSpot === "futures" ? "Many new coins are only on futures. A long signal for one is opened on USDT futures with the leverage below." : "Signals for coins that are not on spot are skipped and shown in the signal log."}</span>
+              </>
+            )}
             {g.market !== "spot" && exchanges.length > 0 && !FUTURES_IDS.includes(exchanges.find((x) => x.id === g.exchangeId)?.exchange) && (
               <span className="hint" style={{ color: "var(--loss)" }}>Futures are not available on this exchange in Copixio yet (Binance, KuCoin, OKX, Bitget and HTX are).</span>
             )}
           </div>
-          {g.market !== "spot" && (
+          {(g.market !== "spot" || g.notOnSpot === "futures") && (
             <div className="field"><label>Leverage (futures)</label>
               <div className="input-group"><input className="input num" type="number" min="1" max="20" step="1" value={g.leverage} onChange={set("leverage")} aria-label="Futures leverage" /><span className="suffix">x</span></div>
               <span className="hint">Isolated margin. The size per trade is your margin; the position is size × leverage. A stop past the liquidation price is skipped.</span>

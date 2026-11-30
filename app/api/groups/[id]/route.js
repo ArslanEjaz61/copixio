@@ -25,6 +25,7 @@ const Rules = z.object({
   maxEntryGapPct: num(0, 50),
   market: z.enum(["spot", "futures", "both"]).optional().default("spot"), // 24 Nov
   leverage: z.coerce.number().int().min(1).max(20).optional().default(5),
+  notOnSpot: z.enum(["futures", "skip"]).optional().default("futures"), // 1 Dec
   lots: num(0.01, 100).optional().default(0.01), // 25 Nov: MetaTrader 5 lot size
   riskUsd: num(0, 100000).optional().default(0), // MetaTrader 5: money to risk per trade (0 = use the lot size)
 });
@@ -32,7 +33,7 @@ const Rules = z.object({
 async function own(user, id) {
   if (!mongoose.isValidObjectId(id)) return null;
   await db();
-  return Group.findOne({ _id: id, userId: user._id });
+  return Group.findOne({ _id: id, userId: user._id, manual: { $ne: true } }); // 1 Dec: the Manual trade page owns its hidden group
 }
 
 export async function PUT(req, { params }) {

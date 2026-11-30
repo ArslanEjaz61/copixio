@@ -21,6 +21,14 @@ const cases = [
   ["ETH Entry: 3000 SL: 3100 TP: 2800", { base: "ETH", side: "short", stop: 3100, targets: [2800] }],
   ["GM fam, entry soon, stop by later for targets", { ok: false }],
   ["Hello Entry: 5 SL: 4 TP: 6", { ok: false }],
+  // 1 Dec: @Bitcoinhabebe's real post (30 Nov): "I will update" is not an update, "4H close below X" stops at X
+  ["$Q LONG \n                                    \nEntry : From now/current price till 0.02250 ( DCA )\n\nTarget : I will update\n\nSL : 4H close below 0.02150\n\nNote : Dont use high leverage  and dont never go all in on a single call", { base: "Q", side: "long", market: true, entryHigh: 0.0225, stop: 0.0215, targets: [] }],
+  ["$ABC LONG\nEntry: 1.20\nSL: daily close below 1.10\nTP: 1.50", { base: "ABC", side: "long", stop: 1.1, targets: [1.5] }],
+  ["$ABC LONG\nEntry: 1.20\nSL 1.10\nTP 1.50\nUpdate: TP1 hit", { ok: false }],
+  ["$GTAI Is exploding close to 2x with an insane uptrend 🔥", { ok: false }],
+  ["DOGE/USDT buy entry 0.15 tp 0.16 sl 0.14", { base: "DOGE", targets: [0.16], stop: 0.14 }],
+  ["#XRP LONG\nEntry 0.5\nTP1. 0.55\nTP2. 0.6\nSL 0.45", { base: "XRP", targets: [0.55, 0.6] }],
+  ["#XRP LONG\nEntry 0.5\nTP1 0.55 TP2 0.6\nSL 0.45", { base: "XRP", targets: [0.55, 0.6] }],
   // 25 Nov: forex / gold / index signals (MetaTrader 5)
   ["XAUUSD BUY NOW\nSL 2340\nTP1 2360\nTP2 2370", { base: "XAUUSD", side: "long", market: true, stop: 2340, targets: [2360, 2370], fx: true }],
   ["GBPJPY SELL 191.50 SL 192.10 TP 190.20", { base: "GBPJPY", side: "short", entryLow: 191.5, stop: 192.1, targets: [190.2], fx: true }],

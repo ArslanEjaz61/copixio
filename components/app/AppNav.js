@@ -9,6 +9,7 @@ export const NAV = [
   ["/app/groups", "Signal groups"],
   ["/app/favourites", "Favourites"],
   ["/app/trades", "Trades"],
+  ["/app/manual", "Manual trade"],
   ["/app/billing", "Billing"],
   ["/app/settings", "Settings"],
 ];

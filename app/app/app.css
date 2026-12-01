@@ -275,3 +275,12 @@
 .mt-clip { max-width: 520px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) { .mt-grid { grid-template-columns: 1fr; } .mt-col + .mt-col { border-left: 0; border-top: 1px solid var(--line); } }
 @media (max-width: 520px) { .mt-row { grid-template-columns: 1fr; } .mt-col { padding: 16px; } }
+
+/* 1 Dec: Discord linking */
+.dc-steps { margin: 0; padding-left: 20px; display: grid; gap: 12px; }
+.dc-steps li { padding-left: 4px; line-height: 1.5; }
+.dc-steps li > div { margin-top: 8px; }
+.dc-link { display: grid; gap: 14px; }
+.dc-code-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.dc-code { font: 700 1.25rem var(--font-mono); letter-spacing: .06em; padding: 8px 14px; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--paper); user-select: all; }
+.picker .seg { justify-self: start; }

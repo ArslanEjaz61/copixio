@@ -248,6 +248,35 @@ function TelegramTile({ tg, setTg, groupsHref, hasExchange, configured }) {
   );
 }
 
+// ---------------------------------------------------------------- 1 Dec: Discord (the Copixio bot in the user's own server)
+function DiscordTile({ dc }) {
+  return (
+    <article className="tile tile-wide">
+      <header className="tile-h">
+        <span className="tile-mark" style={{ background: "#5865F2" }} aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#fff" d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.3 15.3 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 0 0 5 2.5l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.4-4.3-.7-8-3-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+        </span>
+        <div><h3>Discord</h3><p className="hint">Reads signal channels you follow into your own server</p></div>
+        {dc.channels > 0 ? <span className="pill ok">{dc.channels} linked</span> : <span className="pill info">Not linked</span>}
+      </header>
+      <div className="tile-f">
+        <ol className="dc-steps">
+          <li>Add the Copixio bot to your own Discord server.</li>
+          <li>In the signal community, press <i>Follow</i> on its announcement channel and send it to a channel in your server.</li>
+          <li>In Signal groups → Add groups → Discord, get a code and post it in that channel.</li>
+        </ol>
+        {dc.ready ? (
+          <div className="actions">
+            {dc.invite && <a className="btn btn-line" href={dc.invite} target="_blank" rel="noopener noreferrer">Add Copixio bot</a>}
+            <a className="btn btn-ink" href="/app/groups?add=1">Link a Discord channel</a>
+          </div>
+        ) : <span className="hint">Discord opens as soon as it is switched on for Copixio.</span>}
+        <span className="hint">Copixio never logs in to your Discord account; only the bot reads the channels you link.</span>
+      </div>
+    </article>
+  );
+}
+
 // ---------------------------------------------------------------- MetaTrader 5: a token for the free Copixio EA
 function Mt5Tile({ accounts, onAdd, onUpdate, onRemove, startOpen = false }) {
   const meta = exchangeMeta("mt5");
@@ -358,7 +387,7 @@ function Mt5Tile({ accounts, onAdd, onUpdate, onRemove, startOpen = false }) {
   );
 }
 
-export default function ConnectionsClient({ initialExchanges, initialTelegram, serverIp, configured }) {
+export default function ConnectionsClient({ initialExchanges, initialTelegram, serverIp, configured, discord = { ready: false, invite: null, channels: 0 } }) {
   const [list, setList] = useState(initialExchanges);
   const [tg, setTg] = useState(initialTelegram);
   const add = (x) => setList((l) => [...l, x]);
@@ -397,6 +426,7 @@ export default function ConnectionsClient({ initialExchanges, initialTelegram, s
       </section>
       <h2 className="sec-title">Signals</h2>
       <TelegramTile tg={tg} setTg={setTg} groupsHref="/app/groups?add=1" hasExchange={list.some((x) => x.status === "ok")} configured={configured} />
+      <DiscordTile dc={discord} />
     </>
   );
 }

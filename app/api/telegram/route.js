@@ -96,7 +96,7 @@ export async function POST(req) {
       Object.assign(t, { sessionSealed: r.sessionSealed, tgUserId: r.tgUserId, tgName: r.tgName, status: "connected", connectedAt: new Date(), lastError: null, pendingSessionSealed: null, phoneCodeHash: null });
       await t.save();
       tgLog(user._id, `connected by phone (${b.step})`);
-      await Group.updateMany({ userId: user._id, tgUserId: { $ne: String(r.tgUserId) }, enabled: true }, { $set: { enabled: false } }); // 24 Nov
+      await Group.updateMany({ userId: user._id, source: { $ne: "discord" }, tgUserId: { $ne: String(r.tgUserId) }, enabled: true }, { $set: { enabled: false } }); // 24 Nov
       await announce("telegram", user._id);
       await announce("groups", user._id);
       return ok({ next: "done", telegram: view(t.toObject()) });
@@ -105,7 +105,7 @@ export async function POST(req) {
     if (b.step === "logout") {
       if (t?.sessionSealed) await logOut(t.sessionSealed).catch(() => {});
       await Telegram.deleteOne({ userId: user._id });
-      await Group.updateMany({ userId: user._id }, { $set: { enabled: false } });
+      await Group.updateMany({ userId: user._id, source: { $ne: "discord" } }, { $set: { enabled: false } }); // 1 Dec: Discord groups do not need Telegram
       await announce("telegram", user._id);
       return ok({ telegram: { status: "none" } });
     }

@@ -20,7 +20,7 @@ const saver = (userId) => async (r) => {
     { $set: { sessionSealed: r.sessionSealed, tgUserId: r.tgUserId, tgName: r.tgName, status: "connected", connectedAt: new Date(), lastError: null, pendingSessionSealed: null, phoneCodeHash: null } },
     { upsert: true });
   // 24 Nov: groups added with another Telegram account are switched off (and hidden on the groups page)
-  await Group.updateMany({ userId, tgUserId: { $ne: String(r.tgUserId) }, enabled: true }, { $set: { enabled: false } });
+  await Group.updateMany({ userId, source: { $ne: "discord" }, tgUserId: { $ne: String(r.tgUserId) }, enabled: true }, { $set: { enabled: false } });
   await announce("telegram", userId).catch(() => {}); // the listener also re-reads every few minutes
   await announce("groups", userId).catch(() => {});
 };

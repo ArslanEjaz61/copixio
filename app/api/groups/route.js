@@ -9,7 +9,7 @@ export async function GET(req) {
   if (deny) return deny;
   await db();
   const t = await Telegram.findOne({ userId: user._id, status: "connected" }, { tgUserId: 1 }).lean();
-  const list = t ? await Group.find({ userId: user._id, tgUserId: String(t.tgUserId) }).sort({ createdAt: 1 }).lean() : [];
+  const list = await Group.find({ userId: user._id, $or: [{ source: "discord" }, ...(t ? [{ tgUserId: String(t.tgUserId), source: { $ne: "discord" } }] : [])] }).sort({ createdAt: 1 }).lean(); // 1 Dec: + Discord
   return ok({ groups: list.map(groupView) });
 }
 

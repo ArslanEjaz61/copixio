@@ -4,6 +4,7 @@ import { Exchange, Group, Telegram } from "@/lib/models";
 import { currentUser } from "@/lib/auth";
 import { exchangeView, groupView } from "@/lib/views";
 import SignalGroups from "@/components/app/SignalGroups";
+import { discordReady } from "@/lib/discord";
 
 export const metadata = { title: "Signal groups" };
 export const dynamic = "force-dynamic";
@@ -18,12 +19,13 @@ export default async function GroupsPage({ searchParams }) {
     Exchange.find({ userId: user._id, status: "ok" }).sort({ createdAt: 1 }).lean(),
   ]);
   // 24 Nov: only the groups added with the Telegram account that is connected now
-  const groups = t ? await Group.find({ userId: user._id, tgUserId: String(t.tgUserId) }).sort({ createdAt: 1 }).lean() : [];
+  // 1 Dec: plus the linked Discord channels, which do not depend on the Telegram account
+  const groups = await Group.find({ userId: user._id, $or: [{ source: "discord" }, ...(t ? [{ tgUserId: String(t.tgUserId), source: { $ne: "discord" } }] : [])] }).sort({ createdAt: 1 }).lean();
   const plain = (x) => JSON.parse(JSON.stringify(x));
   return (
     <>
-      <div className="ap-top"><div><h1>Signal groups</h1><p>The Telegram groups the bot reads, and the money rules for each one.</p></div></div>
-      <SignalGroups connected={!!t} openPicker={sp.add === "1"} initialGroups={plain(groups.map(groupView))} exchanges={plain(exchanges.map(exchangeView))} />
+      <div className="ap-top"><div><h1>Signal groups</h1><p>The Telegram groups and Discord channels the bot reads, and the money rules for each one.</p></div></div>
+      <SignalGroups connected={!!t} discord={discordReady()} openPicker={sp.add === "1"} initialGroups={plain(groups.map(groupView))} exchanges={plain(exchanges.map(exchangeView))} />
     </>
   );
 }

@@ -19,7 +19,7 @@ const QUEUE = "cx:signals";
 const clients = new Map(); // userId -> { client, groups: Map(chatId -> groupId) }
 
 async function loadGroups(userId) {
-  const gs = await Group.find({ userId, enabled: true }, { chatId: 1 }).lean();
+  const gs = await Group.find({ userId, enabled: true, source: { $ne: "discord" } }, { chatId: 1 }).lean(); // 1 Dec: Discord channels are read by workers/discord.mjs
   return new Map(gs.map((g) => [g.chatId, g._id]));
 }
 

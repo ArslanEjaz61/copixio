@@ -316,3 +316,7 @@
 .rk-form-f .hint { max-width: 70ch; }
 @media (max-width: 860px) { .rk-kill-b { grid-template-columns: 1fr; } .rk-kill-a { justify-items: start; } .rk-meters, .rk-form { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .rk-bar span { transition: none; } }
+
+/* 1 Dec: Settings -> Passkeys */
+.pk-b { display: grid; gap: 14px; padding: 18px 20px 20px; justify-items: start; }
+.pk-b .acct { width: 100%; }

@@ -7,7 +7,7 @@
 // "Message Content Intent" switched on for the bot in the Discord developer portal.
 try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* env from pm2 */ }
 import Redis from "ioredis";
-import { Client, Events, GatewayIntentBits } from "discord.js";
+import { Client, Events, GatewayIntentBits, PermissionFlagsBits } from "discord.js";
 import { db } from "../lib/db.js";
 import { Group, Signal, User } from "../lib/models.js";
 import { redis } from "../lib/redis.js";
@@ -25,9 +25,9 @@ else start().catch((e) => { log("fatal:", e.message); process.exit(1); });
 // chatId ("dc:<channel>") -> [{ userId, groupId }] for the switched-on Discord groups
 let subs = new Map();
 async function loadSubs() {
-  const gs = await Group.find({ source: "discord", enabled: true }, { userId: 1, chatId: 1 }).lean();
+  const gs = await Group.find({ source: "discord", enabled: true }, { userId: 1, chatId: 1, senderMode: 1, senders: 1 }).lean();
   const m = new Map();
-  for (const g of gs) { if (!m.has(g.chatId)) m.set(g.chatId, []); m.get(g.chatId).push({ userId: String(g.userId), groupId: g._id }); }
+  for (const g of gs) { if (!m.has(g.chatId)) m.set(g.chatId, []); m.get(g.chatId).push({ userId: String(g.userId), groupId: g._id, mode: g.senderMode || "all", senders: new Set(g.senders || []) }); }
   const fresh = [...m.keys()].filter((k) => !subs.has(k));
   subs = m;
   return fresh;
@@ -69,6 +69,23 @@ function readPicture(url, caption, at) {
   return job;
 }
 
+// 1 Dec (Phase 3): who posted it. A followed post (webhook) is the community's own announcement: { id: null }, which
+// "admins only" lets through; a person is admin when they can manage the server (or own it).
+function senderOf(msg) {
+  if (msg.webhookId) return { id: null, name: msg.author?.username || "followed channel", admin: true };
+  const m = msg.member;
+  const admin = !!(msg.guild && (msg.guild.ownerId === msg.author?.id || m?.permissions?.has(PermissionFlagsBits.Administrator) || m?.permissions?.has(PermissionFlagsBits.ManageGuild)));
+  return { id: msg.author?.id || null, name: m?.displayName || msg.author?.globalName || msg.author?.username || "someone", admin };
+}
+function senderBlocked(sub, who) {
+  if (sub.mode === "all") return null;
+  if (sub.mode === "selected") {
+    if (who.id === null) return "a followed / webhook post is not one of the chosen people (Who can post signals: choose Admins only to trade them)";
+    return sub.senders.has(who.id) ? null : `posted by ${who.name}, who is not one of the chosen people (Who can post signals)`;
+  }
+  return who.admin ? null : `posted by ${who.name}, who is not an admin of this server (Who can post signals)`;
+}
+
 const seen = new Set();
 async function handleSignal(msg) {
   const chatId = chatIdOf(msg.channelId);
@@ -85,15 +102,24 @@ async function handleSignal(msg) {
   const text = textOf(msg);
   const img = imageOf(msg);
   if (!text.trim() && !img) return;
+  const who = senderOf(msg);
+  const allowed = [];
+  for (const sub of todo) {
+    const blocked = senderBlocked(sub, who);
+    if (!blocked) { allowed.push(sub); continue; }
+    await Signal.create({ userId: sub.userId, groupId: sub.groupId, chatId, messageId: msg.id, text: (text || "(picture)").slice(0, 4000), parsed: { ok: false, reason: blocked }, outcome: "skipped", reason: blocked, senderId: who.id, senderName: who.name })
+      .catch((e) => { if (e?.code !== 11000) log(`store ${sub.userId}: ${e.message}`); });
+  }
+  if (!allowed.length) return;
   let parsed = text.trim() ? parseSignal(text) : { ok: false, reason: "no text" };
   if (!parsed.ok && img && process.env.CHART_SIGNALS !== "off") {
     const c = await readPicture(img, text, msg.createdTimestamp || Date.now()).catch((e) => ({ ok: false, reason: `picture: ${e.message}` }));
     parsed = c.ok ? c : { ...parsed, ok: false, reason: text.trim() ? `${parsed.reason}; ${c.reason}` : c.reason };
   }
-  for (const { userId, groupId } of todo) {
+  for (const { userId, groupId } of allowed) {
     try {
       const s = await Signal.create({
-        userId, groupId, chatId, messageId: msg.id, text: (text || (img ? "(picture)" : "")).slice(0, 4000), parsed,
+        userId, groupId, chatId, messageId: msg.id, text: (text || (img ? "(picture)" : "")).slice(0, 4000), parsed, senderId: who.id, senderName: who.name,
         outcome: parsed.ok ? "queued" : "not_a_signal", reason: parsed.ok ? null : String(parsed.reason || "").slice(0, 500),
       });
       if (parsed.ok) { await redis().lpush(QUEUE, String(s._id)); log(`signal ${userId} ${chatId} ${parsed.base} ${parsed.side}`); }

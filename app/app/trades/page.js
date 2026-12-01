@@ -102,7 +102,7 @@ export default async function TradesPage({ searchParams }) {
                   {s.parsed?.ok && <span className="hint num">{s.parsed.base} {s.parsed.side} · entry {s.parsed.entryLow ?? "market"} · stop {s.parsed.stop ?? "–"} · targets {(s.parsed.targets || []).join(", ") || "–"}</span>}
                 </div>
                 <div className="row-side" style={{ flexDirection: "column", alignItems: "flex-end" }}>
-                  <span className={`pill ${s.outcome === "traded" ? "ok" : s.outcome === "not_a_signal" ? "info" : s.outcome === "error" ? "bad" : "wait"}`}>{{ traded: "Traded", skipped: "Skipped", not_a_signal: "Not a signal", error: "Error", queued: "Queued", processing: "Placing" }[s.outcome]}</span>
+                  <span className={`pill ${s.outcome === "traded" ? "ok" : s.outcome === "not_a_signal" ? "info" : s.outcome === "error" ? "bad" : "wait"}`}>{{ traded: "Traded", skipped: "Skipped", not_a_signal: "Not a signal", error: "Error", queued: "Queued", processing: "Placing", waiting: "Waiting for entry" }[s.outcome]}</span>
                   {s.reason && <span className="hint" style={{ maxWidth: 300, textAlign: "right" }}>{s.reason}</span>}
                 </div>
               </li>))}

@@ -29,6 +29,16 @@ const cases = [
   ["DOGE/USDT buy entry 0.15 tp 0.16 sl 0.14", { base: "DOGE", targets: [0.16], stop: 0.14 }],
   ["#XRP LONG\nEntry 0.5\nTP1. 0.55\nTP2. 0.6\nSL 0.45", { base: "XRP", targets: [0.55, 0.6] }],
   ["#XRP LONG\nEntry 0.5\nTP1 0.55 TP2 0.6\nSL 0.45", { base: "XRP", targets: [0.55, 0.6] }],
+  // 1 Dec (Phase 3): stop / breakout entries; "stop" in them is not the stop loss
+  ["#SOL/USDT Buy stop 150\nTP 160\nSL 144", { base: "SOL", side: "long", entryLow: 150, stop: 144, targets: [160], entryType: "stop" }],
+  ["$ARB long above 1.20\nTarget 1.40\nStop loss 1.10", { base: "ARB", side: "long", entryLow: 1.2, stop: 1.1, targets: [1.4], entryType: "stop" }],
+  ["#LINK LONG\nEntry on break above 15.5\nTP1 16.5\nSL 14.8", { base: "LINK", side: "long", entryLow: 15.5, stop: 14.8, entryType: "stop" }],
+  ["#XRP LONG\nEntry 0.5\nSL 0.45\nTP 0.6", { base: "XRP", entryType: undefined }],
+  // review 1 Dec: a stop LOSS on the line after the side word is never an entry
+  ["BTCUSDT\nLong\nStop: 59000\nEntry: 60000\nTP1: 61000", { base: "BTC", side: "long", entryLow: 60000, stop: 59000, entryType: undefined }],
+  ["#ETH Short\nStop loss 3400\nEntry 3300\nTP 3200", { base: "ETH", side: "short", entryLow: 3300, stop: 3400, entryType: undefined }],
+  ["#BTC Long\nEntry 60000\nSL: break below 59000\nTP 62000", { base: "BTC", entryLow: 60000, stop: 59000, entryType: undefined }],
+  ["#ETH LONG stop loss 2900\nEntry 3000\nTP 3200", { base: "ETH", entryLow: 3000, stop: 2900, entryType: undefined }],
   // 25 Nov: forex / gold / index signals (MetaTrader 5)
   ["XAUUSD BUY NOW\nSL 2340\nTP1 2360\nTP2 2370", { base: "XAUUSD", side: "long", market: true, stop: 2340, targets: [2360, 2370], fx: true }],
   ["GBPJPY SELL 191.50 SL 192.10 TP 190.20", { base: "GBPJPY", side: "short", entryLow: 191.5, stop: 192.1, targets: [190.2], fx: true }],

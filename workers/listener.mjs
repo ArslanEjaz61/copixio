@@ -4,7 +4,7 @@
 try { process.loadEnvFile(new URL("../.env", import.meta.url)); } catch { /* env from pm2 */ }
 import crypto from "node:crypto";
 import Redis from "ioredis";
-import { TelegramClient, utils } from "telegram";
+import { Api, TelegramClient, utils } from "telegram";
 import { StringSession } from "telegram/sessions/index.js";
 import { NewMessage } from "telegram/events/index.js";
 import { db } from "../lib/db.js";
@@ -18,8 +18,11 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 const QUEUE = "cx:signals";
 const clients = new Map(); // userId -> { client, groups: Map(chatId -> groupId) }
 
+// 1 Dec (Phase 3): "Who can post signals" per group: groupId -> { mode: all | admins | selected, senders: Set }
+const RULES = new Map();
 async function loadGroups(userId) {
-  const gs = await Group.find({ userId, enabled: true, source: { $ne: "discord" } }, { chatId: 1 }).lean(); // 1 Dec: Discord channels are read by workers/discord.mjs
+  const gs = await Group.find({ userId, enabled: true, source: { $ne: "discord" } }, { chatId: 1, senderMode: 1, senders: 1 }).lean();
+  for (const g of gs) RULES.set(String(g._id), { mode: g.senderMode || "all", senders: new Set(g.senders || []) }); // 1 Dec: Discord channels are read by workers/discord.mjs
   return new Map(gs.map((g) => [g.chatId, g._id]));
 }
 
@@ -43,6 +46,43 @@ function readPicture(client, msg, caption) {
 
 const onMessage = (userId, ev) => handleMsg(userId, ev.message);
 
+// who posted it: a person { id, name }, or { id: null } for the channel itself / an anonymous admin
+async function senderOf(msg) {
+  const f = msg.fromId;
+  const uid = f && (f.className === "PeerUser" || f.userId) ? f.userId : null;
+  if (!uid) return { id: null, name: msg.postAuthor || null, post: !!msg.post }; // post: a broadcast channel's own post
+  let name = null;
+  try { const u = await msg.getSender(); name = [u?.firstName, u?.lastName].filter(Boolean).join(" ") || (u?.username ? `@${u.username}` : null); } catch { /* name unknown */ }
+  return { id: String(uid), name: name || `User ${uid}` };
+}
+// the admins of a chat, cached 30 min (null when Telegram does not say: "admins only" then blocks, never lets through)
+async function adminsOf(entry, chatId) {
+  entry.admins ||= new Map();
+  const c = entry.admins.get(chatId);
+  if (c && Date.now() - c.at < 30 * 60e3) return c.ids;
+  let ids = null;
+  try {
+    const peer = Number(chatId) || chatId;
+    const list = String(chatId).startsWith("-100")
+      ? await entry.client.getParticipants(peer, { filter: new Api.ChannelParticipantsAdmins() })
+      : (await entry.client.getParticipants(peer, {})).filter((u) => /ChatParticipant(Admin|Creator)/.test(u.participant?.className || ""));
+    ids = new Set(list.map((u) => String(u.id)));
+  } catch (e) { log(`admins ${chatId}: ${e.errorMessage || e.message}`); }
+  entry.admins.set(chatId, { at: Date.now(), ids });
+  return ids;
+}
+async function senderBlocked(entry, chatId, rule, who) {
+  if (!rule || rule.mode === "all") return null;
+  if (rule.mode === "selected") {
+    if (who.id === null) return who.post ? null : "posted anonymously or as a channel, so it is not one of the chosen people (Who can post signals)";
+    return rule.senders.has(who.id) ? null : `posted by ${who.name}, who is not one of the chosen people (Who can post signals)`;
+  }
+  if (who.id === null) return null; // admins only: a channel's own post / an anonymous admin is the admins
+  const ids = await adminsOf(entry, chatId);
+  if (!ids) return "the group's admins could not be read, so the \"admins only\" rule held it back";
+  return ids.has(who.id) ? null : `posted by ${who.name}, who is not an admin of this group (Who can post signals)`;
+}
+
 // 26 Nov: the live update stream alone missed every post of a large channel (@Bitcoinhabebe, 6 posts in 26 h, 0 seen)
 // and anything posted while the listener restarted. Each message now passes here from the stream OR the poller below;
 // `seen` makes sure a message is read (and its picture OCR'd) once.
@@ -59,6 +99,13 @@ async function handleMsg(userId, msg) {
   const text = msg.message || "";
   const photo = !!msg.photo || msg.media?.className === "MessageMediaPhoto";
   if (!text.trim() && !photo) return;
+  const who = await senderOf(msg);
+  const blocked = await senderBlocked(entry, chatId, RULES.get(String(groupId)), who);
+  if (blocked) { // shown in the signal log, never parsed or traded
+    await Signal.create({ userId, groupId, chatId, messageId: String(msg.id), text: (text || "(picture)").slice(0, 4000), parsed: { ok: false, reason: blocked }, outcome: "skipped", reason: blocked, senderId: who.id, senderName: who.name })
+      .catch((e) => { if (e?.code !== 11000) log(`store ${userId}: ${e.message}`); });
+    return;
+  }
   let parsed = text.trim() ? parseSignal(text) : { ok: false, reason: "no text" };
   // 25 Nov: a chart picture is read when its text is not a signal by itself (CHART_SIGNALS=off: text only)
   if (!parsed.ok && photo && process.env.CHART_SIGNALS !== "off") {
@@ -67,7 +114,7 @@ async function handleMsg(userId, msg) {
   }
   try {
     const s = await Signal.create({
-      userId, groupId, chatId, messageId: String(msg.id), text: (text || (photo ? "(picture)" : "")).slice(0, 4000), parsed,
+      userId, groupId, chatId, messageId: String(msg.id), text: (text || (photo ? "(picture)" : "")).slice(0, 4000), parsed, senderId: who.id, senderName: who.name,
       outcome: parsed.ok ? "queued" : "not_a_signal", reason: parsed.ok ? null : String(parsed.reason || "").slice(0, 500),
     });
     if (parsed.ok) { await redis().lpush(QUEUE, String(s._id)); log(`signal ${userId} ${chatId} ${parsed.base} ${parsed.side}${parsed.chart ? ` (picture: ${parsed.chart})` : ""}`); }

@@ -21,6 +21,7 @@ import { checkKeyFor } from "../lib/exchanges/check.js";
 import { exchangeName } from "../lib/exchanges/list.js";
 import { unseal } from "../lib/seal.js";
 import { isFav } from "../lib/favs.js";
+import { lossSums } from "../lib/risk.js";
 import { notify, esc } from "../lib/notify.js";
 import { bridgeOnline, enqueue, sweep as mt5Sweep, tradeComment, waitResult } from "../lib/mt5.js";
 
@@ -95,6 +96,7 @@ async function openMt5(sig, user, g, conn, p, pl, side) {
   if (sl && tp && (long ? !(sl < tp) : !(sl > tp))) return skip(sig, `the stop ${pp(sl)} and the target ${pp(tp)} do not fit a ${side}`, user);
   const size = g.riskUsd > 0 ? { risk: g.riskUsd } : { lots: g.lots || 0.01 };
 
+  if (!(await stillOn(user))) return skip(sig, "the bot was paused (kill switch) before the order", user, false);
   const trade = await Trade.create({ userId: user._id, groupId: g._id, signalId: sig._id, exchangeId: conn._id, exchange: "mt5", env: conn.env, symbol, base: p.base, market: "cfd", side, status: "opening",
     stopPrice: sl, targets: tp ? [{ price: tp, share: 100, done: false }] : [] });
   await Trade.updateOne({ _id: trade._id }, { $set: { clientOrderId: tradeComment(trade._id) } });
@@ -129,6 +131,64 @@ async function dailyLossHit(g) {
   return day <= -g.dailyLossUsdt;
 }
 
+// ------------------------------------------------------------------ 1 Dec (Phase 3): how the entry is taken
+// market: no entry price ("CMP", "now") or the price is within maxEntryGapPct of the entry -> a market order now.
+// limit : the price ran past the entry by more than maxEntryGapPct (slippage protection) -> no trade now; the signal
+//         WAITS (entryWaitHours) and enters if the price comes back within the gap.
+// stop  : a breakout entry ("Buy stop 150", "long above 1.20") -> waits until the price goes THROUGH the level; if it
+//         is already far past it, waits for it to come back within the gap.
+// A waiting signal is dropped at the stop, at the first target (the move happened without us) or when the wait ends.
+// Entries are watched by this worker and taken with a market order, so they work the same on every exchange.
+function entryWait(sig, p, g, price, side, leg) {
+  const long = side === "long";
+  const gap = g.maxEntryGapPct > 0 ? g.maxEntryGapPct / 100 : null;
+  // the wait was met (sweepWaiting) on THIS leg: enter now, unless the price ran away again before the order
+  if (sig.entryOk && sig.wait?.leg === leg && sig.wait?.level > 0) {
+    const lvl = sig.wait.level;
+    const room = sig.wait.kind === "stop" ? (gap || 0.02) : 0.005;
+    if (long ? price > lvl * (1 + room) : price < lvl * (1 - room))
+      return { skip: `the entry was reached, but the price ${pp(price)} moved ${fx(Math.abs(price / lvl - 1) * 100)}% past it again before the order` };
+    return null;
+  }
+  const hours = Number(g.entryWaitHours ?? 24);
+  let w = null, why = null;
+  if (p.entryType === "stop" && (p.entryLow || p.entryHigh)) {
+    const trig = long ? (p.entryLow || p.entryHigh) : (p.entryHigh || p.entryLow);
+    if (long ? price < trig : price > trig) { w = { kind: "stop", level: trig }; why = `a breakout entry: waits for the price to go ${long ? "above" : "below"} ${pp(trig)} (now ${pp(price)})`; }
+    else if (gap && (long ? price > trig * (1 + gap) : price < trig * (1 - gap))) {
+      w = { kind: "back", level: long ? trig * (1 + gap) : trig * (1 - gap) };
+      why = `price ${pp(price)} is already ${fx(Math.abs(price / trig - 1) * 100)}% past the breakout level ${pp(trig)}`;
+    }
+  } else if (gap && long && p.entryHigh && price > p.entryHigh * (1 + gap)) {
+    w = { kind: "limit", level: p.entryHigh * (1 + gap) }; why = `price ${pp(price)} already ran ${fx((price / p.entryHigh - 1) * 100)}% above the entry ${p.entryHigh}`;
+  } else if (gap && !long && p.entryLow && price < p.entryLow * (1 - gap)) {
+    w = { kind: "limit", level: p.entryLow * (1 - gap) }; why = `price ${pp(price)} already fell ${fx((1 - price / p.entryLow) * 100)}% below the entry ${p.entryLow}`;
+  }
+  if (!w) return null;
+  if (!(hours > 0)) return { skip: why };
+  return { wait: { ...w, leg, side, hours }, why };
+}
+
+// loss limits (realised P&L of closed trades, UTC; lib/risk.js): the group's day / week / month, then the account's
+async function riskHit(user, g) {
+  const lim = (sums, d, w, m, who) => {
+    for (const [k, cap, name] of [["day", d, "today's"], ["week", w, "this week's"], ["month", m, "this month's"]])
+      if (cap > 0 && sums[k] <= -cap) return `${who} ${name} loss limit of ${cap} USDT is reached (${fx(sums[k])} USDT)`;
+    return null;
+  };
+  if (g && (g.dailyLossUsdt > 0 || g.weeklyLossUsdt > 0 || g.monthlyLossUsdt > 0)) {
+    const r = lim(await lossSums({ groupId: g._id }), g.dailyLossUsdt, g.weeklyLossUsdt, g.monthlyLossUsdt, "this group's");
+    if (r) return r;
+  }
+  if (user.riskDayUsdt > 0 || user.riskWeekUsdt > 0 || user.riskMonthUsdt > 0)
+    return lim(await lossSums({ userId: user._id }), user.riskDayUsdt, user.riskWeekUsdt, user.riskMonthUsdt, "your account's");
+  return null;
+}
+
+// 1 Dec (review): the kill switch may land while a signal is being opened: the pause is read again right before
+// every Trade.create, so nothing opens after "close everything"
+const stillOn = async (user) => !(await User.exists({ _id: user._id, botPaused: true }));
+
 async function openTrade(signalId) {
   const sig = await Signal.findOneAndUpdate({ _id: signalId, outcome: "queued" }, { $set: { outcome: "processing" } }, { new: true }).lean();
   if (!sig) return; // already handled
@@ -146,6 +206,8 @@ async function openTrade(signalId) {
   const market = g.market || "spot";
   const side = p?.side === "short" ? "short" : p?.side === "long" ? "long" : null;
   if (!side) return skip(sig, "no direction in the signal", user, false);
+  const risk = await riskHit(user, g); // 1 Dec (Phase 3)
+  if (risk) return skip(sig, risk, user, false);
   const conn = await Exchange.findOne({ _id: g.exchangeId, userId: user._id }).lean();
   if (conn?.exchange === "mt5") { // 25 Nov: MetaTrader 5 through the EA
     const r = await openMt5(sig, user, g, conn, p, pl, side).catch((e) => ({ error: e.message }));
@@ -179,6 +241,16 @@ async function openTrade(signalId) {
   }
   const tag = (r) => (legs.length > 1 ? `${r.leg}: ` : "");
   const traded = results.filter((r) => r.tradeId);
+  // 1 Dec (Phase 3): nothing opened and a leg is waiting for its entry -> the signal waits (sweepWaiting takes it)
+  const waiting = results.find((r) => r.wait);
+  if (!traded.length && waiting && !results.some((r) => r.error)) {
+    const w = waiting.wait;
+    const until = new Date(Date.now() + w.hours * 3600e3);
+    await Signal.updateOne({ _id: sig._id }, { $set: { outcome: "waiting", wait: w, waitUntil: until, reason: `waiting up to ${w.hours} h: ${waiting.why}` } });
+    log(`wait ${sig._id} ${p.base} ${w.kind} ${pp(w.level)} (${w.leg})`);
+    await notify(user, `⏳ <b>${esc(p.base)} ${side}</b>: ${esc(waiting.why)}. Copixio ${w.kind === "stop" ? "enters when the price breaks" : "enters if the price comes back to"} ${pp(w.level)} within ${w.hours} h.\nGroup: ${esc(g.title)}`);
+    return;
+  }
   const notOk = results.filter((r) => !r.tradeId);
   for (const r of notOk) if (r.skip) { log(`skip ${sig._id} ${r.leg}: ${r.skip}`); if (r.tell !== false) await notify(user, `⏭ ${legs.length > 1 ? `${r.leg[0].toUpperCase()}${r.leg.slice(1)} ` : ""}signal skipped (${esc(p.base)}): ${esc(r.skip)}`); }
   const reason = notOk.map((r) => tag(r) + (r.skip || r.error)).join(" · ") || null;
@@ -201,8 +273,8 @@ async function openSpot(sig, user, g, conn, p, pl) {
 
   const price = await ex.price(symbol);
   if (!(price > 0)) return { skip: "no market price" };
-  if (p.entryHigh && g.maxEntryGapPct > 0 && price > p.entryHigh * (1 + g.maxEntryGapPct / 100))
-    return { skip: `price ${pp(price)} already ran ${fx((price / p.entryHigh - 1) * 100)}% above the entry ${p.entryHigh}` };
+  const w = entryWait(sig, p, g, price, "long", "spot");
+  if (w) return w;
   if (p.stop && price <= p.stop) return { skip: `price ${pp(price)} is already at or below the stop ${p.stop}` };
   const pl2 = plan(p, g, price);
   if (pl2.error) return { skip: pl2.error };
@@ -213,6 +285,7 @@ async function openSpot(sig, user, g, conn, p, pl) {
   if (usdt > free) return { skip: `not enough USDT: ${fx(free)} free, the rule needs ${fx(usdt)}` };
   if (usdt < Math.max(info.minNotional || 5, 5)) return { skip: `trade size ${fx(usdt)} USDT is below the exchange minimum` };
 
+  if (!(await stillOn(user))) return { skip: "the bot was paused (kill switch) before the order" };
   const trade = await Trade.create({ userId: user._id, groupId: g._id, signalId: sig._id, exchangeId: conn._id, exchange: conn.exchange, env: conn.env, symbol, base: p.base, market: "spot", side: "long", status: "opening", stopPrice: pl2.stop, targets: pl2.targets });
   const clientId = `cx${trade._id}`;
   await Trade.updateOne({ _id: trade._id }, { $set: { clientOrderId: clientId } });
@@ -264,10 +337,8 @@ async function openFutures(sig, user, g, conn, p, pl, side, notOnSpot = false) {
   const ref = p.entryLow || p.entryHigh || p.stop || p.targets?.[0];
   if (ref > 0 && (price > ref * 1.5 || price < ref * 0.5)) return { skip: `${p.base} futures on ${exName(conn)} trade at ${pp(price)}, far from the signal's ${pp(ref)}: probably a different coin with the same ticker` };
   const long = side === "long";
-  if (long && p.entryHigh && g.maxEntryGapPct > 0 && price > p.entryHigh * (1 + g.maxEntryGapPct / 100))
-    return { skip: `price ${pp(price)} already ran ${fx((price / p.entryHigh - 1) * 100)}% above the entry ${p.entryHigh}` };
-  if (!long && p.entryLow && g.maxEntryGapPct > 0 && price < p.entryLow * (1 - g.maxEntryGapPct / 100))
-    return { skip: `price ${pp(price)} already fell ${fx((1 - price / p.entryLow) * 100)}% below the entry ${p.entryLow}` };
+  const w = entryWait(sig, p, g, price, side, "futures");
+  if (w) return w;
   if (p.stop && (long ? price <= p.stop : price >= p.stop)) return { skip: `price ${pp(price)} is already past the stop ${p.stop}` };
   const pl2 = long ? plan(p, g, price) : planShort(p, g, price);
   if (pl2.error) return { skip: pl2.error };
@@ -285,6 +356,7 @@ async function openFutures(sig, user, g, conn, p, pl, side, notOnSpot = false) {
   if (!(contracts > 0) || contracts < (info.minQty || 0) || contracts * cs * price < Math.max(info.minNotional || 5, 5))
     return { skip: `trade size ${fx(margin)} USDT x ${lev} is below the exchange minimum for ${p.base}` };
 
+  if (!(await stillOn(user))) return { skip: "the bot was paused (kill switch) before the order" };
   const trade = await Trade.create({ userId: user._id, groupId: g._id, signalId: sig._id, exchangeId: conn._id, exchange: conn.exchange, env: conn.env, symbol, base: p.base,
     market: "futures", side, leverage: lev, marginUsdt: margin, contractSize: cs, status: "opening", stopPrice: pl2.stop, targets: pl2.targets });
   const clientId = `cx${trade._id}`;
@@ -541,6 +613,49 @@ async function monitor() {
   }));
 }
 
+// 1 Dec (Phase 3): signals waiting for their entry. Each is checked every few seconds against the live price of the
+// market it would trade; when its level is met it is queued again with entryOk (no second wait).
+let sweeping = false;
+async function sweepWaiting() {
+  if (sweeping) return;
+  sweeping = true;
+  try {
+    const list = await Signal.find({ outcome: "waiting" }).sort({ waitUntil: 1 }).limit(2000).lean();
+    const pxCache = new Map();
+    for (const s of list) {
+      const done = (reason, outcome = "skipped") => Signal.updateOne({ _id: s._id, outcome: "waiting" }, { $set: { outcome, reason } });
+      try {
+        if (s.waitUntil && Date.now() > new Date(s.waitUntil).getTime()) { await done(`the entry was not reached within ${s.wait?.hours} h (${String(s.reason || "").replace(/^waiting up to \d+ h: /, "")})`); continue; }
+        const [user, g0] = await Promise.all([User.findById(s.userId, { botPaused: 1 }).lean(), Group.findById(s.groupId).lean()]);
+        if (!user || !g0) { await done("the group no longer exists"); continue; }
+        if (user.botPaused) { await done("the bot is paused"); continue; }
+        if (!g0.enabled && !g0.manual) { await done("this group was switched off"); continue; }
+        const exId = g0.manual ? s.parsed?.rules?.exchangeId : g0.exchangeId;
+        const conn = exId ? await Exchange.findOne({ _id: exId, userId: s.userId }).lean() : null;
+        if (!conn || conn.status !== "ok") continue; // try again later; the wait ends at waitUntil
+        const p = s.parsed, w = s.wait || {};
+        const long = w.side !== "short";
+        const key = `${conn._id}|${w.leg}|${p.base}`;
+        let px = pxCache.get(key);
+        if (px === undefined) {
+          if (w.leg === "futures") { const fut = futuresFor(conn); px = fut ? await fut.price(fut.symbolFor(p.base)).catch(() => null) : null; }
+          else { const ex = adapterFor(conn); px = await ex.price(ex.symbolFor(p.base)).catch(() => null); }
+          pxCache.set(key, px);
+        }
+        if (!(px > 0)) continue;
+        if (p.stop && (long ? px <= p.stop : px >= p.stop)) { await done(`the price reached the stop ${pp(p.stop)} before the entry`); continue; }
+        const tps = (p.targets || []).filter((t) => t > 0);
+        const tp1 = tps.length ? (long ? Math.min(...tps) : Math.max(...tps)) : null;
+        if (tp1 && (long ? px >= tp1 : px <= tp1)) { await done(`the price reached the first target ${pp(tp1)} before the entry`); continue; }
+        const met = w.kind === "stop" ? (long ? px >= w.level : px <= w.level) : (long ? px <= w.level : px >= w.level);
+        if (!met) continue;
+        const r = await Signal.updateOne({ _id: s._id, outcome: "waiting" }, { $set: { outcome: "queued", entryOk: true, reason: null } });
+        if (r.modifiedCount) { await rds().lpush(QUEUE, String(s._id)); log(`entry met ${s._id} ${p.base} at ${pp(px)} (${w.kind} ${pp(w.level)})`); }
+      } catch (e) { log(`wait ${s._id}: ${e.message}`); }
+    }
+  } finally { sweeping = false; }
+}
+
 // ------------------------------------------------------------------ start-up recovery and main loop
 async function recover() {
   // trades left "opening" by a crash: adopt the order if it landed, otherwise mark it failed
@@ -572,6 +687,7 @@ async function main() {
   await recover();
   setInterval(() => monitor().catch((e) => log("monitor:", e.message)), MONITOR_MS);
   setInterval(() => mt5Sweep().catch((e) => log("mt5 sweep:", e.message)), 5000);
+  setInterval(() => sweepWaiting().catch((e) => log("wait sweep:", e.message)), 5000); // 1 Dec (Phase 3)
   const r = new Redis(process.env.REDIS_URL || "redis://127.0.0.1:6379"); // no command timeout: BRPOP blocks
   for (;;) {
     try {

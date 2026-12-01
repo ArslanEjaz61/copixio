@@ -12,7 +12,7 @@ const tone = (s) => TONES[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt
 const initials = (t) => String(t || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "#";
 const Avatar = ({ title, size = 36 }) => <span className="av" style={{ background: tone(title), width: size, height: size }} aria-hidden="true">{initials(title)}</span>;
 
-const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, maxEntryGapPct: 2, market: "spot", notOnSpot: "futures", leverage: 5, lots: 0.01, riskUsd: 0 };
+const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, weeklyLossUsdt: 0, monthlyLossUsdt: 0, maxEntryGapPct: 2, entryWaitHours: 24, senderMode: "all", senders: [], market: "spot", notOnSpot: "futures", leverage: 5, lots: 0.01, riskUsd: 0 };
 const MARKET_HINT = {
   spot: "Long (buy) signals are bought on spot. Short signals are skipped.",
   futures: "Long and short signals are opened on USDT futures with your leverage, isolated margin.",
@@ -34,6 +34,37 @@ function MtSize({ g, set }) {
   );
 }
 
+// ---------------------------------------------------------------- 1 Dec (Phase 3): who may post signals in this group
+function Senders({ group, g, set }) {
+  const [people, setPeople] = useState(null);
+  useEffect(() => {
+    if (g.senderMode !== "selected" || people) return;
+    let live = true;
+    api(`/api/groups/${group.id}/senders`).then((j) => { if (live) setPeople(j.ok ? j.senders : []); });
+    return () => { live = false; };
+  }, [g.senderMode, group.id, people]);
+  const chosen = new Set(g.senders || []);
+  const toggle = (id) => set("senders")(chosen.has(id) ? [...chosen].filter((x) => x !== id) : [...chosen, id]);
+  const known = new Map((people || []).map((p) => [p.id, p]));
+  for (const id of chosen) if (!known.has(id)) known.set(id, { id, name: `User ${id}`, n: 0 });
+  return (
+    <section className="rsec">
+      <div className="rsec-t"><b>Who can post signals</b><span className="hint">Messages from anyone else are shown in the signal log but never traded.</span></div>
+      <div className="rsec-b">
+        <Seg value={g.senderMode} onChange={set("senderMode")} options={[["all", "Everyone"], ["admins", "Admins only"], ["selected", "Chosen people"]]} />
+        {g.senderMode === "admins" && <span className="hint">Only the group&apos;s admins{group.source === "discord" ? " (and the posts Discord brings in through Follow)" : " (and the channel's own posts)"} can trigger a trade.</span>}
+        {g.senderMode === "selected" && (
+          people === null ? <span className="hint">Loading the people who posted here…</span> : known.size === 0 ? <span className="hint">Nobody has posted in this group since you added it. Come back after the first messages arrive.</span> : (
+            <ul className="snd-list">{[...known.values()].map((p) => (
+              <li key={p.id}><label className="check"><input type="checkbox" checked={chosen.has(p.id)} onChange={() => toggle(p.id)} />{p.name}{p.n ? <span className="hint"> · {p.n} message{p.n === 1 ? "" : "s"}</span> : null}</label></li>
+            ))}</ul>
+          )
+        )}
+      </div>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- the rules of one group
 function Rules({ group, exchanges, onSaved, onRemoved }) {
   const [g, setG] = useState({ ...DEFAULTS, ...group, exchangeId: group.exchangeId || exchanges[0]?.id || "" });
@@ -44,7 +75,8 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
   const set = (k) => (v) => { setG((x) => ({ ...x, [k]: v?.target ? (v.target.type === "checkbox" ? v.target.checked : v.target.value) : v })); setDirty(true); };
 
   async function save(enabled) {
-    const nums = ["sizeUsdt", "sizePercent", "maxOpen", "slPercent", "tpPercent", "dailyLossUsdt", "maxEntryGapPct", "leverage", "lots", "riskUsd"];
+    const nums = ["sizeUsdt", "sizePercent", "maxOpen", "slPercent", "tpPercent", "dailyLossUsdt", "weeklyLossUsdt", "monthlyLossUsdt", "maxEntryGapPct", "entryWaitHours", "leverage", "lots", "riskUsd"];
+    if (g.senderMode === "selected" && !(g.senders || []).length) return setMsg({ bad: true, text: "Pick at least one person under “Who can post signals”, or choose Everyone." });
     if (nums.some((k) => g[k] === "" || g[k] === null || Number.isNaN(Number(g[k])))) return setMsg({ bad: true, text: "Fill in every number (use 0 for “no limit”)." });
     setBusy(true); setMsg(null);
     const { id, chatId, title, kind, ...rules } = g; // eslint-disable-line no-unused-vars
@@ -145,12 +177,24 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
       </section>
 
       <section className="rsec">
-        <div className="rsec-t"><b>Safety</b><span className="hint">Limits checked before every order.</span></div>
+        <div className="rsec-t"><b>Entry</b><span className="hint">How the bot gets in. Slippage protection.</span></div>
         <div className="rsec-b two">
-          <div className="field"><label>Daily loss limit (USDT)</label><input className="input num" type="number" min="0" step="1" value={g.dailyLossUsdt} onChange={set("dailyLossUsdt")} aria-label="Daily loss limit in USDT" /><span className="hint">0 means no limit. When reached, the group stops until tomorrow (UTC).</span></div>
-          <div className="field"><label>Skip if price ran above entry by</label><div className="input-group"><input className="input num" type="number" min="0" step="0.1" value={g.maxEntryGapPct} onChange={set("maxEntryGapPct")} aria-label="Skip if price ran above entry by percent" /><span className="suffix">%</span></div><span className="hint">{isMt5 ? "For forex and gold use a small number such as 0.3." : "Avoids buying a pump that already happened."}</span></div>
+          <div className="field"><label>Don&apos;t buy if the price ran past the entry by</label><div className="input-group"><input className="input num" type="number" min="0" step="0.1" value={g.maxEntryGapPct} onChange={set("maxEntryGapPct")} aria-label="Slippage limit in percent" /><span className="suffix">%</span></div><span className="hint">{isMt5 ? "For forex and gold use a small number such as 0.3." : "Avoids buying a pump that already happened. 0 = always enter."}</span></div>
+          {!isMt5 && <div className="field"><label>Wait for the entry up to</label><div className="input-group"><input className="input num" type="number" min="0" max="168" step="1" value={g.entryWaitHours} onChange={set("entryWaitHours")} aria-label="Hours to wait for the entry" /><span className="suffix">hours</span></div><span className="hint">{Number(g.entryWaitHours) > 0 ? "If the price ran away, the bot enters when it comes back. Breakout signals (“buy stop”, “long above”) enter when the price breaks the level. 0 = skip instead." : "Signals whose price ran away are skipped."}</span></div>}
         </div>
       </section>
+
+      <section className="rsec">
+        <div className="rsec-t"><b>Loss limits</b><span className="hint">This group stops opening trades when its closed trades lose this much (UTC). 0 = no limit.</span></div>
+        <div className="rsec-b three">
+          <div className="field"><label>Per day</label><div className="input-group"><input className="input num" type="number" min="0" step="1" value={g.dailyLossUsdt} onChange={set("dailyLossUsdt")} aria-label="Daily loss limit in USDT" /><span className="suffix">USDT</span></div></div>
+          <div className="field"><label>Per week</label><div className="input-group"><input className="input num" type="number" min="0" step="1" value={g.weeklyLossUsdt} onChange={set("weeklyLossUsdt")} aria-label="Weekly loss limit in USDT" /><span className="suffix">USDT</span></div></div>
+          <div className="field"><label>Per month</label><div className="input-group"><input className="input num" type="number" min="0" step="1" value={g.monthlyLossUsdt} onChange={set("monthlyLossUsdt")} aria-label="Monthly loss limit in USDT" /><span className="suffix">USDT</span></div></div>
+          <span className="hint span3">Limits for your whole account and the kill switch are on the <a className="btn-text" href="/app/risk">Risk &amp; safety</a> page.</span>
+        </div>
+      </section>
+
+      <Senders group={group} g={g} set={set} />
 
       <p className="hint" style={{ padding: "0 22px" }}>{isMt5 ? "MetaTrader 5: the order goes to your own terminal through the Copixio EA. Keep the terminal running; the stop loss and target stay on the broker even if it is closed." : g.market === "spot" ? "Spot trading: only long (buy) signals are traded. Short signals are skipped and shown in the signal log." : "Futures: for a short, the stop sits above the entry and the targets below it. The bot watches the stop every few seconds and closes at market."}</p>
       {msg && <div className={`note ${msg.bad ? "bad" : "ok"}`} role="status" style={{ margin: "0 22px" }}>{msg.text}</div>}

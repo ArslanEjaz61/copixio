@@ -284,3 +284,35 @@
 .dc-code-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
 .dc-code { font: 700 1.25rem var(--font-mono); letter-spacing: .06em; padding: 8px 14px; border: 1px dashed var(--line-2); border-radius: 6px; background: var(--paper); user-select: all; }
 .picker .seg { justify-self: start; }
+
+/* 1 Dec (Phase 3): loss limits in threes, chosen senders */
+.rsec-b.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rsec-b .span3 { grid-column: 1 / -1; }
+@media (max-width: 860px) { .rsec-b.three { grid-template-columns: 1fr; } }
+.snd-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; max-height: 260px; overflow-y: auto; }
+
+/* 1 Dec (Phase 3): Risk & safety */
+.rk { display: grid; gap: 20px; }
+.rk-kill { border-color: color-mix(in srgb, var(--loss) 45%, var(--line)); }
+.rk-kill-b { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px; padding: 22px; align-items: start; }
+.rk-kill h2 { font-size: 1.2rem; margin-bottom: 6px; }
+.rk-kill .hint { max-width: 62ch; }
+.rk-state { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.rk-kill-a { display: grid; gap: 10px; justify-items: end; }
+.rk-red { background: var(--loss); color: #fff; border: 0; font-weight: 700; padding: 12px 20px; }
+.rk-red:hover { filter: brightness(1.08); }
+.rk-red[disabled] { opacity: .45; cursor: not-allowed; }
+.rk-arm { display: grid; gap: 8px; min-width: 260px; }
+.rk-meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 18px 20px; border-bottom: 1px solid var(--line); }
+.rk-meter { display: grid; gap: 6px; }
+.rk-meter-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.rk-meter .lab { font: 600 .72rem var(--font-body); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.rk-bar { height: 8px; border-radius: 99px; background: var(--paper); border: 1px solid var(--line); overflow: hidden; }
+.rk-bar span { display: block; height: 100%; background: var(--brass); transition: width .3s; }
+.rk-bar span.warn { background: var(--warn); }
+.rk-bar span.hit { background: var(--loss); }
+.rk-form { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; padding: 18px 20px 22px; }
+.rk-form-f { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.rk-form-f .hint { max-width: 70ch; }
+@media (max-width: 860px) { .rk-kill-b { grid-template-columns: 1fr; } .rk-kill-a { justify-items: start; } .rk-meters, .rk-form { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { .rk-bar span { transition: none; } }

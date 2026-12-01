@@ -23,6 +23,12 @@ const Rules = z.object({
   moveSlToEntry: z.boolean(),
   dailyLossUsdt: num(0, 1e6),
   maxEntryGapPct: num(0, 50),
+  // 1 Dec (Phase 3)
+  entryWaitHours: num(0, 168).optional().default(24),
+  weeklyLossUsdt: num(0, 1e6).optional().default(0),
+  monthlyLossUsdt: num(0, 1e6).optional().default(0),
+  senderMode: z.enum(["all", "admins", "selected"]).optional().default("all"),
+  senders: z.array(z.string().regex(/^\d{1,25}$/)).max(200).optional().default([]),
   market: z.enum(["spot", "futures", "both"]).optional().default("spot"), // 24 Nov
   leverage: z.coerce.number().int().min(1).max(20).optional().default(5),
   notOnSpot: z.enum(["futures", "skip"]).optional().default("futures"), // 1 Dec

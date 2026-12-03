@@ -221,7 +221,7 @@ export default function Landing() {
             <Brand href="#top" size={28} />
             <nav aria-label="Footer">
               <a href="#how">How it works</a><a href="#security">Security</a><a href="#pricing">Pricing</a>
-              <a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@copixio.com">Support</a>
+              <a href="/terms">Terms</a><a href="/risk-disclaimer">Risk disclaimer</a><a href="/privacy">Privacy</a><a href="mailto:support@copixio.com">Support</a>
             </nav>
           </div>
           <p className="lp-risk">Trading crypto carries a high risk of loss. Copixio executes the signals and rules you choose; it does not give financial advice and does not guarantee any result. Signals come from third-party groups that Copixio does not control. Only trade money you can afford to lose.</p>

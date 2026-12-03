@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { User } from "@/lib/models";
+import { Consent, User } from "@/lib/models";
+import { SIGNUP_STATEMENT, TERMS_VERSION, consentMeta } from "@/lib/terms";
 import { clientMeta, codeSignup, createSession, hashPassword, issueCode, issueToken, sameOrigin } from "@/lib/auth";
 import { limit } from "@/lib/rate";
 import { sendCodeEmail, sendVerifyEmail } from "@/lib/mail";
@@ -11,6 +12,9 @@ const Body = z.object({
   email: z.string().trim().toLowerCase().email("Enter a valid email address").max(200),
   password: z.string().min(10, "Use at least 10 characters").max(200),
   plan: z.enum(["starter", "pro", "desk"]).optional(),
+  // 3 Dec (owner): no account without accepting the Terms of Use and the Risk Disclaimer
+  agree: z.boolean({ required_error: "To create an account, accept the Terms of Use and the Risk Disclaimer." })
+    .refine((v) => v === true, "To create an account, accept the Terms of Use and the Risk Disclaimer."),
 });
 
 export async function POST(req) {
@@ -37,8 +41,12 @@ export async function POST(req) {
   // TRIAL_DAYS=0 turns it off (pay first). With codes on it starts again when the email is confirmed.
   const trialDays = Number(process.env.TRIAL_DAYS ?? 7);
   const trial = trialDays > 0 ? { plan: "starter", planUntil: new Date(Date.now() + trialDays * 864e5), trial: true } : {};
-  const fields = { name: body.name, email: body.email, passwordHash: await hashPassword(body.password), wantedPlan: body.plan || null, ...trial };
+  const fields = { name: body.name, email: body.email, passwordHash: await hashPassword(body.password), wantedPlan: body.plan || null, ...trial,
+    termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() };
   const user = existing ? Object.assign(existing, fields) : new User(fields);
+  // the proof first, then the account flag (a failure in between leaves no flag without proof)
+  await Consent.create({ userId: user._id, kind: "terms", version: TERMS_VERSION, statement: SIGNUP_STATEMENT, email: body.email,
+    emailVerified: false, via: "signup", ...(await consentMeta(req)) });
   await user.save();
 
   // 24 Nov: the account opens only after the 6-digit code from the email is entered (no session before that)

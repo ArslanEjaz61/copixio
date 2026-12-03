@@ -1,7 +1,8 @@
 import mongoose from "mongoose";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { Exchange, Group, PLANS, planOf } from "@/lib/models";
+import { Consent, Exchange, Group, PLANS, planOf } from "@/lib/models";
+import { consentMeta, slipStatement } from "@/lib/terms";
 import { apiUser, bad, ok } from "@/lib/session-user";
 import { announce } from "@/lib/redis";
 import { groupView } from "@/lib/views";
@@ -34,6 +35,7 @@ const Rules = z.object({
   notOnSpot: z.enum(["futures", "skip"]).optional().default("futures"), // 1 Dec
   lots: num(0.01, 100).optional().default(0.01), // 25 Nov: MetaTrader 5 lot size
   riskUsd: num(0, 100000).optional().default(0), // MetaTrader 5: money to risk per trade (0 = use the lot size)
+  slipAck: z.boolean().optional().default(false), // 3 Dec: the user confirmed the slippage protection note
 });
 
 async function own(user, id) {
@@ -62,8 +64,19 @@ export async function PUT(req, { params }) {
     const cap = Math.max(2, PLANS[planOf(user)].groups); // 2 can be set up before a plan is paid
     const on = await Group.countDocuments({ userId: user._id, enabled: true, _id: { $ne: g._id } });
     if (on >= cap) return bad(`Your plan trades at most ${cap} group${cap > 1 ? "s" : ""} at a time. Switch another one off or change your plan.`, 403);
+    // 3 Dec (owner): a group cannot start trading before its owner has seen and confirmed the slippage protection
+    // ...and again when the limit is changed to a different one than the one confirmed
+    const confirmed = g.slipAckAt && Number(g.slipAckPct ?? g.maxEntryGapPct) === Number(b.maxEntryGapPct);
+    if (!confirmed && !b.slipAck) return bad("Confirm the slippage protection before this group trades with this limit.", 400, { needSlipAck: true });
   }
-  Object.assign(g, { ...b, exchangeId: b.exchangeId || null });
+  const { slipAck, ...rules } = b;
+  if (slipAck && b.enabled) {
+    await Consent.create({ userId: user._id, kind: "slippage", groupId: g._id, value: b.maxEntryGapPct, statement: slipStatement(b.maxEntryGapPct),
+      email: user.email, emailVerified: !!user.emailVerifiedAt, via: "app", ...(await consentMeta(req)) });
+    g.slipAckAt = new Date();
+    g.slipAckPct = b.maxEntryGapPct;
+  }
+  Object.assign(g, { ...rules, exchangeId: rules.exchangeId || null });
   await g.save();
   await announce("groups", user._id);
   return ok({ group: groupView(g.toObject()) });

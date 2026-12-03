@@ -38,7 +38,11 @@ export default function AuthForm({ mode }) {
     setBusy(true); setErr(null); setField(null);
     const f = new FormData(e.currentTarget);
     const body = { email: f.get("email"), password: f.get("password") };
-    if (signup) { body.name = f.get("name"); if (["starter", "pro", "desk"].includes(plan)) body.plan = plan; }
+    if (signup) {
+      body.name = f.get("name"); if (["starter", "pro", "desk"].includes(plan)) body.plan = plan;
+      body.agree = f.get("agree") === "on"; // 3 Dec: Terms of Use + Risk Disclaimer
+      if (!body.agree) { setErr("To create an account, accept the Terms of Use and the Risk Disclaimer."); setField("agree"); setBusy(false); return; }
+    }
     try {
       const [r, j] = await post(`/api/auth/${signup ? "signup" : "login"}`, body);
       if (!r.ok) { setErr(j.error || "Something went wrong. Try again."); setField(j.field || null); setBusy(false); return; }
@@ -112,6 +116,12 @@ export default function AuthForm({ mode }) {
         <input className="input" id="password" name="password" type="password" autoComplete={signup ? "new-password" : "current-password"} required minLength={signup ? 10 : 1} aria-invalid={field === "password"} aria-describedby={signup ? "pw-hint" : undefined} />
         {signup && <span className="hint" id="pw-hint">At least 10 characters.</span>}
       </div>
+      {signup && (
+        <label className="check au-agree">
+          <input type="checkbox" name="agree" required aria-invalid={field === "agree"} />
+          <span>I have read and agree to the <a href="/terms" target="_blank" rel="noopener">Terms of Use</a> and the <a href="/risk-disclaimer" target="_blank" rel="noopener">Risk Disclaimer</a>. I understand that trading is risky, that the bot can make mistakes, and that I am responsible for my own trades.</span>
+        </label>
+      )}
       {err && <div className="note bad" role="alert">{err}</div>}
       <button className="btn btn-ink btn-block" type="submit" disabled={busy}>
         {busy ? (signup ? "Creating your account…" : "Signing in…") : signup ? "Create account" : "Sign in"}

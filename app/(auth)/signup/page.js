@@ -16,7 +16,7 @@ export default async function SignupPage() {
       </div>
       <Suspense><AuthForm mode="signup" /></Suspense>
       <p className="au-alt">Already have an account? <a href="/login">Sign in</a></p>
-      <p className="hint">By creating an account you accept the <a href="/terms">terms</a> and the <a href="/privacy">privacy policy</a>.</p>
+      <p className="hint">How we handle your data: <a href="/privacy">privacy policy</a>.</p>
     </>
   );
 }

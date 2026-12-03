@@ -12,7 +12,7 @@ const tone = (s) => TONES[[...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt
 const initials = (t) => String(t || "?").replace(/[^\p{L}\p{N} ]/gu, "").trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "#";
 const Avatar = ({ title, size = 36 }) => <span className="av" style={{ background: tone(title), width: size, height: size }} aria-hidden="true">{initials(title)}</span>;
 
-const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, weeklyLossUsdt: 0, monthlyLossUsdt: 0, maxEntryGapPct: 2, entryWaitHours: 24, senderMode: "all", senders: [], market: "spot", notOnSpot: "futures", leverage: 5, lots: 0.01, riskUsd: 0 };
+const DEFAULTS = { sizeMode: "fixed", sizeUsdt: 20, sizePercent: 5, maxOpen: 3, slMode: "signal", slPercent: 3, tpMode: "signal", tpPercent: 4, tpSplit: "even", moveSlToEntry: true, dailyLossUsdt: 0, weeklyLossUsdt: 0, monthlyLossUsdt: 0, maxEntryGapPct: 1, entryWaitHours: 24, senderMode: "all", senders: [], market: "spot", notOnSpot: "futures", leverage: 5, lots: 0.01, riskUsd: 0 };
 const MARKET_HINT = {
   spot: "Long (buy) signals are bought on spot. Short signals are skipped.",
   futures: "Long and short signals are opened on USDT futures with your leverage, isolated margin.",
@@ -65,24 +65,63 @@ function Senders({ group, g, set }) {
   );
 }
 
+// ---------------------------------------------------------------- 3 Dec (owner): slippage protection, confirmed once per group
+function SlipNote({ value, wait, isMt5, busy, onChange, onCancel, onConfirm }) {
+  const [ok, setOk] = useState(false);
+  const pct = Number(value);
+  const valid = value !== "" && Number.isFinite(pct) && pct >= 0 && pct <= 50;
+  useEffect(() => {
+    const esc = (e) => { if (e.key === "Escape") onCancel(); };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, [onCancel]);
+  return (
+    <div className="cx-modal" role="dialog" aria-modal="true" aria-labelledby="slip-h" onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="cx-modal-card">
+        <h2 id="slip-h">Slippage protection</h2>
+        <p><b>What it is.</b> A signal gives an entry price. By the time the bot reads it, the price may already have moved. Slippage protection stops the bot from buying a move that already happened.</p>
+        <p><b>How it works.</b> If the price is within <b>{valid ? pct : "–"}%</b> of the signal&apos;s entry, the bot enters. If it already ran further than that, the bot does not buy at that price.{!isMt5 && Number(wait) > 0 ? <> It waits up to {wait} hours for the price to come back within {valid ? pct : "–"}% and enters then; otherwise the signal is skipped.</> : " The signal is skipped."}</p>
+        <p><b>Why keep it.</b> Buying late means a worse entry, a smaller distance to the targets and a bigger distance to the stop loss. A small limit protects you from chasing pumps.</p>
+        <div className="field">
+          <label htmlFor="slip-pct">Maximum distance from the entry</label>
+          <div className="input-group"><input id="slip-pct" className="input num" type="number" min="0" max="50" step="0.1" value={value} onChange={onChange} /><span className="suffix">%</span></div>
+          <span className="hint">Default 1%. A larger number takes more late entries; 0 means the bot always enters, at any price.{isMt5 ? " For forex and gold use a small number such as 0.3." : ""}</span>
+        </div>
+        <p className="hint">Slippage protection reduces risk but cannot remove it: in a fast market the order can still fill at a worse price.</p>
+        <label className="check"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />I understand how slippage protection works for this group.</label>
+        <div className="cx-modal-actions">
+          <button className="btn btn-line" type="button" onClick={onCancel}>Cancel</button>
+          <button className="btn btn-ink" type="button" disabled={!ok || !valid || busy} onClick={onConfirm}>{busy ? "Saving…" : `Confirm ${valid ? pct : ""}% and start trading`}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the rules of one group
 function Rules({ group, exchanges, onSaved, onRemoved }) {
   const [g, setG] = useState({ ...DEFAULTS, ...group, exchangeId: group.exchangeId || exchanges[0]?.id || "" });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
   const [dirty, setDirty] = useState(false);
+  const [slipAsk, setSlipAsk] = useState(false); // 3 Dec: the slippage protection note, shown before the first start
   const isMt5 = exchanges.find((x) => x.id === g.exchangeId)?.exchange === "mt5";
   const set = (k) => (v) => { setG((x) => ({ ...x, [k]: v?.target ? (v.target.type === "checkbox" ? v.target.checked : v.target.value) : v })); setDirty(true); };
 
-  async function save(enabled) {
+  async function save(enabled, slipAck = false) {
+    const slipOk = g.slipAck && Number(g.slipAckPct) === Number(g.maxEntryGapPct); // confirmed for this very limit
+    if (enabled && !slipOk && !slipAck) { setSlipAsk(true); return; }
     const nums = ["sizeUsdt", "sizePercent", "maxOpen", "slPercent", "tpPercent", "dailyLossUsdt", "weeklyLossUsdt", "monthlyLossUsdt", "maxEntryGapPct", "entryWaitHours", "leverage", "lots", "riskUsd"];
-    if (g.senderMode === "selected" && !(g.senders || []).length) return setMsg({ bad: true, text: "Pick at least one person under “Who can post signals”, or choose Everyone." });
-    if (nums.some((k) => g[k] === "" || g[k] === null || Number.isNaN(Number(g[k])))) return setMsg({ bad: true, text: "Fill in every number (use 0 for “no limit”)." });
+    const fail = (text) => { setSlipAsk(false); setMsg({ bad: true, text }); }; // the note would hide the error
+    if (g.senderMode === "selected" && !(g.senders || []).length) return fail("Pick at least one person under “Who can post signals”, or choose Everyone.");
+    if (nums.some((k) => g[k] === "" || g[k] === null || Number.isNaN(Number(g[k])))) return fail("Fill in every number (use 0 for “no limit”).");
     setBusy(true); setMsg(null);
     const { id, chatId, title, kind, ...rules } = g; // eslint-disable-line no-unused-vars
-    const j = await api(`/api/groups/${group.id}`, "PUT", { ...rules, enabled });
+    const j = await api(`/api/groups/${group.id}`, "PUT", { ...rules, enabled, slipAck });
     setBusy(false);
-    if (!j.ok) return setMsg({ bad: true, text: j.error });
+    if (!j.ok && j.needSlipAck) { setSlipAsk(true); return; }
+    if (!j.ok) return fail(j.error);
+    setSlipAsk(false);
     setG((x) => ({ ...x, ...j.group })); setDirty(false); onSaved(j.group);
     setMsg({ bad: false, text: j.group.enabled ? "Saved. This group is trading." : "Saved. This group is switched off." });
   }
@@ -198,6 +237,9 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
 
       <p className="hint" style={{ padding: "0 22px" }}>{isMt5 ? "MetaTrader 5: the order goes to your own terminal through the Copixio EA. Keep the terminal running; the stop loss and target stay on the broker even if it is closed." : g.market === "spot" ? "Spot trading: only long (buy) signals are traded. Short signals are skipped and shown in the signal log." : "Futures: for a short, the stop sits above the entry and the targets below it. The bot watches the stop every few seconds and closes at market."}</p>
       {msg && <div className={`note ${msg.bad ? "bad" : "ok"}`} role="status" style={{ margin: "0 22px" }}>{msg.text}</div>}
+
+      {slipAsk && <SlipNote value={g.maxEntryGapPct} wait={g.entryWaitHours} isMt5={isMt5} busy={busy} onChange={set("maxEntryGapPct")}
+        onCancel={() => setSlipAsk(false)} onConfirm={() => save(true, true)} />}
 
       <footer className="rules-f">
         <button className="btn-text danger" type="button" onClick={remove}>Stop following</button>

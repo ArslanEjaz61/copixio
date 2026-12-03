@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { User } from "@/lib/models";
+import { Consent, User } from "@/lib/models";
+import { SIGNUP_STATEMENT, consentMeta } from "@/lib/terms";
 import { checkCode, createSession, issueCode, sameOrigin } from "@/lib/auth";
 import { limit } from "@/lib/rate";
 import { sendCodeEmail } from "@/lib/mail";
@@ -51,6 +52,9 @@ export async function POST(req) {
   const set = { emailVerifiedAt: new Date(), lastLoginAt: new Date() };
   if (user.trial && trialDays > 0) set.planUntil = new Date(Date.now() + trialDays * 864e5);
   await User.updateOne({ _id: user._id }, { $set: set });
+  // 3 Dec: the Terms accepted at sign-up, now tied to a confirmed email
+  if (user.termsVersion) await Consent.create({ userId: user._id, kind: "terms", version: user.termsVersion, statement: SIGNUP_STATEMENT,
+    email: user.email, emailVerified: true, via: "email-confirmed", ...(await consentMeta(req)) }).catch((e) => console.log(`[consent] ${user._id}: ${e.message}`));
   await createSession(user._id);
   console.log(`${new Date().toISOString()} [signup] ${user._id} confirmed by email code`);
   return NextResponse.json({ ok: true });

@@ -25,3 +25,9 @@
 .au-or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: .85rem; }
 .au-or::before, .au-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .au-pk .btn { display: inline-flex; justify-content: center; align-items: center; gap: 8px; }
+
+/* 3 Dec: Terms of Use + Risk Disclaimer, required at sign-up */
+.au-agree { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; line-height: 1.45; color: var(--text); cursor: pointer; }
+.au-agree input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--ink); }
+.au-agree a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
+.au-agree input[aria-invalid="true"] { outline: 2px solid var(--loss); outline-offset: 2px; }

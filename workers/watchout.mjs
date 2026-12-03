@@ -62,7 +62,7 @@ async function kucoinSample(boundary) {
   const snap = {};
   for (const c of list) {
     const lots = Number(c.openInterest), mult = Number(c.multiplier), px = Number(c.markPrice);
-    if (lots > 0 && mult > 0 && px > 0) snap[kcName(c)] = JSON.stringify([lots * mult * px, lots * mult, px, c.symbol]);
+    if (lots > 0 && mult > 0 && px > 0) snap[kcName(c)] = JSON.stringify([lots * mult * px, lots * mult, px, c.symbol, Number.isFinite(Number(c.priceChgPct)) ? Number(c.priceChgPct) * 100 : null, Number(c.turnoverOf24h) || null]);
   }
   const key = `wo:kc:${boundary}`;
   await redis().hset(key, snap);
@@ -109,12 +109,17 @@ async function pass() {
       let old = {};
       for (const d of [0, -STEP, STEP, -2 * STEP, 2 * STEP]) { old = await redis().hgetall(`wo:kc:${boundary - 864e5 + d}`); if (Object.keys(old || {}).length) break; }
       kcWarm = Object.keys(old || {}).length > 0;
+      // 3 Dec (client): "OI % UTC" for KuCoin-only coins too — change since the 00:00 UTC sample (nearest within 10 min)
+      const day0 = Math.floor(boundary / 864e5) * 864e5;
+      let mid = {};
+      if (boundary > day0) for (const d of [0, STEP, 2 * STEP]) { mid = await redis().hgetall(`wo:kc:${day0 + d}`); if (Object.keys(mid || {}).length) break; }
       const onBinance = new Set(list.map((s) => s.base.replace(/^1000+/, "")));
       for (const [base, v] of Object.entries(kcNow)) {
         if (onBinance.has(base.replace(/^1000+/, "")) || !old?.[base]) continue;
-        const [usd, coins, price, sym] = JSON.parse(v), [usd0, coins0] = JSON.parse(old[base]);
+        const [usd, coins, price, sym, chg, volUsd] = JSON.parse(v), [usd0, coins0] = JSON.parse(old[base]);
+        const usdMid = mid?.[base] ? JSON.parse(mid[base])[0] : null;
         kcRead++;
-        rows.push({ symbol: `${base}USDT`, base, exchange: "KuCoin", kcContract: sym, at: boundary, oiUsd: usd, oi: coins, chg24Usd: pct(usd, usd0), chg24Coins: pct(coins, coins0), chgDayUsd: null, price });
+        rows.push({ symbol: `${base}USDT`, base, exchange: "KuCoin", kcContract: sym, at: boundary, oiUsd: usd, oi: coins, chg24Usd: pct(usd, usd0), chg24Coins: pct(coins, coins0), chgDayUsd: usdMid ? pct(usd, usdMid) : null, price, chg: chg ?? null, volUsd: volUsd ?? null });
       }
     }
     const hits = rows.filter((r) => r.chg24Usd !== null && r.chg24Usd >= MIN_PCT).sort((a, b) => b.chg24Usd - a.chg24Usd);

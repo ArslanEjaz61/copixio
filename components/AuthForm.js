@@ -16,6 +16,7 @@ export default function AuthForm({ mode }) {
   const [note, setNote] = useState(null);
   const signup = mode === "signup";
 
+  useEffect(() => { const r = sp.get("ref"); if (r) { try { localStorage.setItem("cx_ref", r); } catch { /* private mode */ } } }, [sp]);
   useEffect(() => {
     if (wait <= 0) return undefined;
     const t = setTimeout(() => setWait((w) => w - 1), 1000);
@@ -39,6 +40,8 @@ export default function AuthForm({ mode }) {
     const f = new FormData(e.currentTarget);
     const body = { email: f.get("email"), password: f.get("password") };
     if (signup) {
+      const ref = sp.get("ref") || (() => { try { return localStorage.getItem("cx_ref"); } catch { return null; } })();
+      if (ref) body.ref = ref; // 3 Dec: invite code
       body.name = f.get("name"); if (["starter", "pro", "desk"].includes(plan)) body.plan = plan;
       body.agree = f.get("agree") === "on"; // 3 Dec: Terms of Use + Risk Disclaimer
       if (!body.agree) { setErr("To create an account, accept the Terms of Use and the Risk Disclaimer."); setField("agree"); setBusy(false); return; }

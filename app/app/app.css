@@ -353,3 +353,11 @@
 .driver-popover.cx-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--surface); }
 .driver-popover.cx-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--surface); }
 .driver-popover.cx-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--surface); }
+
+/* 3 Dec: referral card on Billing */
+.ref-body { padding: 18px 22px 20px; display: grid; gap: 14px; }
+.ref-body p { margin: 0; line-height: 1.55; }
+.ref-link { flex-wrap: wrap; }
+.ref-link b { word-break: break-all; font-size: .95rem; }
+.ref-kpis { grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 10px; }
+@media (max-width: 720px) { .ref-kpis { grid-template-columns: 1fr 1fr 1fr; } }

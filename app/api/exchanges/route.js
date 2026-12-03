@@ -6,6 +6,7 @@ import { limit } from "@/lib/rate";
 import { apiUser, bad, ok } from "@/lib/session-user";
 import { exchangeView as publicView } from "@/lib/views";
 import { checkKeyFor } from "@/lib/exchanges/check";
+import { creditReferral } from "@/lib/referral";
 import { EXCHANGE_IDS, exchangeMeta } from "@/lib/exchanges/list";
 
 const Body = z.object({
@@ -50,5 +51,6 @@ export async function POST(req) {
     keyTail: tail(b.key), keySealed: seal(b.key), secretSealed: seal(b.secret), passphraseSealed: b.passphrase ? seal(b.passphrase) : undefined,
     status: "ok", usdtFree: res.usdtFree, ipRestricted: res.ipRestricted, checkedAt: new Date(),
   });
+  await creditReferral(user, doc); // 3 Dec: a referred friend with a working live key earns their inviter free days
   return ok({ exchange: publicView(doc.toObject()) });
 }

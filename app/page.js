@@ -21,9 +21,9 @@ const SECURITY = [
 ];
 
 const PLANS = [
-  { id: "starter", name: "Starter", who: "For trying one or two channels you trust.", price: 29, items: ["2 Telegram groups", "1 exchange account", "5 open trades at a time"] },
-  { id: "pro", name: "Pro", who: "For traders following several groups every day.", price: 59, items: ["10 Telegram groups", "Binance and KuCoin together", "25 open trades at a time", "Results report per group"], best: true },
-  { id: "desk", name: "Desk", who: "For heavy users and small trading teams.", price: 119, items: ["Unlimited Telegram groups", "3 exchange accounts", "Unlimited open trades", "Priority support"] },
+  { id: "starter", name: "Starter", who: "For trying one or two channels you trust.", price: 14.99, items: ["2 channels", "1 exchange account", "10 open trades at a time"] },
+  { id: "pro", name: "Pro", who: "For traders following several groups every day.", price: 24.99, items: ["10 channels", "5 exchange accounts", "25 open trades at a time", "Results report per group"], best: true },
+  { id: "desk", name: "Desk", who: "For heavy users and small trading teams.", price: 99.99, items: ["Unlimited channels", "Unlimited exchange accounts", "100 open trades at a time", "Priority support"] },
 ];
 
 const FAQ = [

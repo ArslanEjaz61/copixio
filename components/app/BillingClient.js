@@ -1,13 +1,39 @@
 "use client";
 import { useState } from "react";
 
-export default function BillingClient({ plans, current, address, pending }) {
+const usd = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+const lim = (n, one, many) => (n >= 1000 ? `Unlimited ${many}` : `${n} ${n === 1 ? one : many}`);
+
+// 3 Dec (owner): invite friends instead of paying
+function Referral({ referral }) {
+  const [copied, setCopied] = useState(false);
+  if (!referral) return null;
+  const { link, joined, active, days, perFriend, cap } = referral;
+  return (
+    <section className="panel ref-card">
+      <div className="panel-h"><h2>Invite friends, use Copixio free</h2></div>
+      <div className="ref-body">
+        <p>Share your link. For every friend who signs up with it, confirms their email and connects a live exchange account, you get <b>{perFriend} free days</b>, added to your plan (or a Starter plan if you have none).</p>
+        <div className="ipbox ref-link"><b className="mono">{link}</b>
+          <button className="btn btn-ink sm" type="button" onClick={() => { navigator.clipboard?.writeText(link); setCopied(true); setTimeout(() => setCopied(false), 1500); }}>{copied ? "Copied" : "Copy link"}</button></div>
+        <div className="kpis ref-kpis">
+          <div><span className="lab">Friends joined</span><b className="num">{joined}</b></div>
+          <div><span className="lab">Counted</span><b className="num">{active}</b></div>
+          <div><span className="lab">Free days earned</span><b className="num">{days}</b></div>
+        </div>
+        <p className="hint">A friend counts once, with a working live key (demo keys and keys already used on another Copixio account do not count). Up to {cap} friends a month. Your friends also get the free trial.</p>
+      </div>
+    </section>
+  );
+}
+
+export default function BillingClient({ plans, current, address, pending, referral }) {
   const [plan, setPlan] = useState(current !== "none" ? current : "pro");
   const [months, setMonths] = useState(1);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(pending ? { ok: true, text: "Your payment is waiting for confirmation. Your plan switches on as soon as it is confirmed (usually within a few hours)." } : null);
   const [copied, setCopied] = useState(false);
-  const total = plans[plan].price * months;
+  const total = usd(Math.round(plans[plan].price * months * 100) / 100);
 
   async function submit(e) {
     e.preventDefault();
@@ -27,8 +53,8 @@ export default function BillingClient({ plans, current, address, pending }) {
           {Object.entries(plans).filter(([k]) => k !== "none").map(([k, p]) => (
             <button key={k} type="button" className={`plan${plan === k ? " on" : ""}`} onClick={() => setPlan(k)} style={{ textAlign: "left", background: "var(--surface)", cursor: "pointer", color: "var(--text)", font: "inherit" }} aria-pressed={plan === k}>
               <b style={{ fontFamily: "var(--font-display)", fontSize: "1.15rem" }}>{p.name}{current === k ? " · your plan" : ""}</b>
-              <div className="price">${p.price}<small> / month</small></div>
-              <ul><li>{p.groups >= 1000 ? "Unlimited" : p.groups} Telegram groups</li><li>{p.exchanges} exchange account{p.exchanges > 1 ? "s" : ""}</li><li>{p.open >= 100000 ? "Unlimited" : p.open} open trades</li></ul>
+              <div className="price">${usd(p.price)}<small> / month</small></div>
+              <ul><li>{lim(p.groups, "channel", "channels")}</li><li>{lim(p.exchanges, "exchange account", "exchange accounts")}</li><li>{p.open} open trades at a time</li></ul>
             </button>
           ))}
         </div>
@@ -55,6 +81,8 @@ export default function BillingClient({ plans, current, address, pending }) {
           </div>
         )}
       </section>
+
+      <Referral referral={referral} />
     </>
   );
 }

@@ -23,7 +23,7 @@ export async function POST(req) {
   await db();
   if (await Payment.exists({ txid: b.txid })) return bad("This transaction was already submitted.", 409);
   if (await Payment.exists({ userId: user._id, status: "submitted" })) return bad("You already have a payment waiting for confirmation.", 409);
-  const p = await Payment.create({ userId: user._id, plan: b.plan, months: b.months, amountUsdt: PLANS[b.plan].price * b.months, txid: b.txid, network: "TRC20" });
+  const p = await Payment.create({ userId: user._id, plan: b.plan, months: b.months, amountUsdt: Math.round(PLANS[b.plan].price * b.months * 100) / 100, txid: b.txid, network: "TRC20" });
   if (process.env.ADMIN_NOTIFY_CHAT && process.env.TG_BOT_TOKEN)
     await notify({ notifyChatId: process.env.ADMIN_NOTIFY_CHAT }, `💳 New payment: ${user.email} · ${b.plan} × ${b.months} · ${p.amountUsdt} USDT\nTXID ${b.txid}`).catch(() => {});
   return ok({ id: String(p._id) });

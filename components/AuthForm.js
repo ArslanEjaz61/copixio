@@ -83,11 +83,15 @@ export default function AuthForm({ mode }) {
 
   if (codeFor) {
     return (
-      <form className="au-form" onSubmit={onCode} noValidate>
-        <p className="hint" role="status">We sent a 6-digit code to <b>{codeFor}</b>. Enter it to finish {signup ? "creating your account" : "signing in"}. Check the spam folder if you do not see it.</p>
-        <div className="field">
-          <label htmlFor="code">Confirmation code</label>
-          <input className="input num" id="code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} placeholder="••••••" required autoFocus />
+      <form key="code-step" className="au-form" onSubmit={onCode} noValidate autoComplete="off">
+        <div className="au-code-box">
+          <p className="au-code-title">Check your email</p>
+          <p className="hint" role="status">We sent a 6-digit code to <b>{codeFor}</b>. Enter it below to finish {signup ? "creating your account" : "signing in"}. Not there? Check the spam or promotions folder.</p>
+          <label htmlFor="code" className="au-code-label">6-digit code</label>
+          {/* 5 Dec: own key + digits only, so the browser cannot leave the email from the previous step in this box */}
+          <input key={codeFor} className="input num au-code-input" id="code" name="code" inputMode="numeric" autoComplete="one-time-code"
+            pattern="\d{6}" maxLength={6} placeholder="000000" required autoFocus defaultValue=""
+            onInput={(e) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "").slice(0, 6); }} />
         </div>
         {err && <div className="note bad" role="alert">{err}</div>}
         {note && <div className="note" role="status">{note}</div>}

@@ -31,3 +31,11 @@
 .au-agree input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: var(--ink); }
 .au-agree a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-weight: 600; }
 .au-agree input[aria-invalid="true"] { outline: 2px solid var(--loss); outline-offset: 2px; }
+
+/* 5 Dec (Raaid): the confirmation code step stands out -- boxed, big digits */
+.au-code-box { display: grid; gap: 10px; padding: 18px; border: 2px solid var(--brass); border-radius: 12px; background: color-mix(in srgb, var(--brass) 8%, transparent); }
+.au-code-title { font-size: 1.25rem; font-weight: 800; letter-spacing: -.01em; }
+.au-code-box .hint b { color: var(--text); }
+.au-code-label { font-weight: 700; font-size: .95rem; }
+.au-code-input { font-size: 2rem; font-weight: 700; letter-spacing: .5em; text-align: center; padding: 14px 10px 14px calc(10px + .5em); height: auto; }
+.au-code-input::placeholder { color: var(--muted); opacity: .45; }

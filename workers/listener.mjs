@@ -21,8 +21,8 @@ const clients = new Map(); // userId -> { client, groups: Map(chatId -> groupId)
 // 1 Dec (Phase 3): "Who can post signals" per group: groupId -> { mode: all | admins | selected, senders: Set }
 const RULES = new Map();
 async function loadGroups(userId) {
-  const gs = await Group.find({ userId, enabled: true, source: { $ne: "discord" } }, { chatId: 1, senderMode: 1, senders: 1 }).lean();
-  for (const g of gs) RULES.set(String(g._id), { mode: g.senderMode || "all", senders: new Set(g.senders || []) }); // 1 Dec: Discord channels are read by workers/discord.mjs
+  const gs = await Group.find({ userId, enabled: true, source: { $nin: ["discord", "whatsapp"] } }, { chatId: 1, senderMode: 1, senders: 1 }).lean();
+  for (const g of gs) RULES.set(String(g._id), { mode: g.senderMode || "all", senders: new Set(g.senders || []) }); // 6 Dec: WhatsApp groups are read by workers/whatsapp.mjs (old Discord groups are never read)
   return new Map(gs.map((g) => [g.chatId, g._id]));
 }
 

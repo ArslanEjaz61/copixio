@@ -34,11 +34,11 @@ const PAGES = [
     { el: first(".ap-top"), title: "Connections", text: "Everything Copixio needs to trade for you is connected on this page: an exchange or broker account, and the places your signals come from." },
     { el: first(".ex-pick", ".tiles"), title: "Exchanges", text: "Connect your exchange with an API key that can trade but NOT withdraw. Your money stays on your exchange; Copixio only places orders. MetaTrader 5 connects through the free Copixio EA." },
     { el: byHeading("article", "Telegram"), title: "Telegram", text: "Sign in with your Telegram account so the bot can read the signal groups and channels you choose. It only reads; it never posts from your account." },
-    { el: byHeading("article", "Discord"), title: "Discord", text: "Signals from Discord: add the Copixio bot to your own server and follow the signal channels into it." },
+    { el: byHeading("article", "WhatsApp"), title: "WhatsApp", text: "Signals from WhatsApp groups: link your WhatsApp by scanning a QR code, like WhatsApp Web, then choose the groups." },
   ] },
   { path: "/app/groups", name: "Signal groups", steps: [
     { el: first(".ap-top"), title: "Signal groups", text: "The groups and channels the bot reads, and the money rules for each one. Each group has its own rules." },
-    { el: first(".grp-bar"), title: "Add groups", text: "Add the Telegram groups, channels or Discord channels whose signals you want traded. The counter shows how many are trading." },
+    { el: first(".grp-bar"), title: "Add groups", text: "Add the Telegram groups and channels, or the WhatsApp groups, whose signals you want traded. The counter shows how many are trading." },
     { el: first(".grp-list"), title: "Your groups", text: "Pick a group here to see and change its rules. A green dot means the group is trading." },
     { el: byHeading(".rsec", "Trade on", "b"), title: "Trade on", text: "Which of your exchange accounts this group's signals use." },
     { el: byHeading(".rsec", "Market", "b"), title: "Market", text: "Spot, futures or both. On spot only long (buy) signals are traded; futures can go long and short with your leverage." },

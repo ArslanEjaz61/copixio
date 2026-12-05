@@ -10,7 +10,7 @@ export default function Terms() {
       <p className="hint">Version {TERMS_VERSION}. By creating an account or using Copixio you agree to these terms and to the <a href="/risk-disclaimer">Risk Disclaimer</a>. If you do not agree, do not use Copixio.</p>
 
       <h2>1. What Copixio is</h2>
-      <p>Copixio is software. It reads trading signals from the Telegram groups, Discord channels and other sources you choose, and places orders on your own exchange or broker account through the API key or connection you provide, following the rules you set. Copixio does not hold your funds, does not trade on its own judgement and does not manage money for you.</p>
+      <p>Copixio is software. It reads trading signals from the Telegram and WhatsApp groups and other sources you choose, and places orders on your own exchange or broker account through the API key or connection you provide, following the rules you set. Copixio does not hold your funds, does not trade on its own judgement and does not manage money for you.</p>
 
       <h2>2. No financial advice</h2>
       <p>Nothing in Copixio, on this website, in our messages or in any signal is financial, investment, legal or tax advice. Signals come from third parties that Copixio does not control or check. You decide which signals to follow and how much to risk.</p>
@@ -24,7 +24,7 @@ export default function Terms() {
         <li>read a signal wrongly (a wrong coin, side, entry, stop loss or target), or read a message as a signal when it is not one;</li>
         <li>miss a signal, or act on it late, twice, or at a worse price than the signal;</li>
         <li>open, size or close a position differently from what you expected;</li>
-        <li>stop working because of an outage of our servers, your exchange, Telegram, Discord, MetaTrader, the internet or any other service.</li>
+        <li>stop working because of an outage of our servers, your exchange, Telegram, WhatsApp, MetaTrader, the internet or any other service.</li>
       </ul>
       <p>Copixio does not guarantee that any order is placed, filled, closed or protected by a stop loss. You must watch your account and your open positions yourself, and you can close them at any time on your exchange or with the kill switch.</p>
 
@@ -36,12 +36,12 @@ export default function Terms() {
         <li>You are at least 18 years old and allowed to trade in your country.</li>
         <li>You choose the signal sources, the settings and the account each group trades on, and you check them before switching a group on.</li>
         <li>You create API keys with trading rights only, never with withdrawal rights, and you keep your own account secure.</li>
-        <li>You keep your Telegram, Discord and exchange accounts within those services&apos; own rules.</li>
+        <li>You keep your Telegram, WhatsApp and exchange accounts within those services&apos; own rules.</li>
         <li>You are responsible for every order placed on your account through Copixio, and for any taxes on your trading.</li>
       </ul>
 
       <h2>7. Third-party services</h2>
-      <p>Exchanges, brokers, Telegram, Discord, MetaTrader and signal providers are run by other companies. Copixio is not responsible for what they do, for their outages or rule changes, for losses on their side, or for the content of any signal.</p>
+      <p>Exchanges, brokers, Telegram, WhatsApp, MetaTrader and signal providers are run by other companies. Copixio is not responsible for what they do, for their outages or rule changes, for losses on their side, or for the content of any signal.</p>
 
       <h2>8. Plans and payments</h2>
       <p>A plan gives access to the software for the period paid. A free trial can end at any time. Crypto payments cannot be reversed; if you think you were charged in error, contact us at <a href="mailto:support@copixio.com">support@copixio.com</a>.</p>

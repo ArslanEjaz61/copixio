@@ -248,36 +248,116 @@ function TelegramTile({ tg, setTg, groupsHref, hasExchange, configured }) {
   );
 }
 
-// ---------------------------------------------------------------- 1 Dec: Discord (the Copixio bot in the user's own server)
-function DiscordTile({ dc }) {
+// ---------------------------------------------------------------- 6 Dec (owner): WhatsApp, in place of Discord
+// The user's own WhatsApp, linked as a device by QR code (like WhatsApp Web). Copixio only reads the groups chosen.
+const WA_GREEN = "#25D366";
+function WaLogin({ onDone, onCancel }) {
+  const [st, setSt] = useState({ status: "idle" });
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  async function start() {
+    setBusy(true); setErr(null);
+    const j = await api("/api/whatsapp", "POST", { action: "start" });
+    setBusy(false);
+    if (!j.ok) { setErr(j.error); return; }
+    setSt({ status: "linking" });
+  }
+  useEffect(() => {
+    if (st.status !== "linking") return undefined;
+    let live = true;
+    const t = setInterval(async () => {
+      const j = await api("/api/whatsapp");
+      if (!live || !j.ok) return;
+      if (j.status === "connected") { clearInterval(t); onDone(j.whatsapp); return; }
+      if (j.status === "linking") setSt(j); else setSt(j.status === "none" ? { status: "expired" } : j);
+    }, 2000);
+    return () => { live = false; clearInterval(t); };
+  }, [st.status, onDone]);
+  async function cancel() { await api("/api/whatsapp", "POST", { action: "cancel" }); onCancel(); }
+  return (
+    <div className="tile-form">
+      <div className="form-col">
+        {st.status === "idle" && (
+          <>
+            <p>Link your WhatsApp by scanning a QR code with the WhatsApp app on your phone, the same way as WhatsApp Web.</p>
+            {err && <div className="note bad" role="alert">{err}</div>}
+            <div className="actions">
+              <button className="btn btn-ink" type="button" disabled={busy} onClick={start}>{busy ? "Preparing the code…" : "Show QR code"}</button>
+              <button className="btn-text" type="button" onClick={onCancel}>Cancel</button>
+            </div>
+          </>
+        )}
+        {st.status === "linking" && (
+          <>
+            <div className="qr-box">{st.qr ? <img src={st.qr} alt="WhatsApp link QR code" width="220" height="220" /> : <span className="hint">Preparing the code…</span>}</div>
+            <p className="hint" role="status">Waiting for you to scan… The code refreshes by itself. Scan it from inside WhatsApp (Linked devices), not with the phone&apos;s camera app.</p>
+            <div className="actions"><button className="btn-text" type="button" onClick={cancel}>Cancel</button></div>
+          </>
+        )}
+        {(st.status === "expired" || st.status === "error" || st.status === "logged_out") && (
+          <>
+            <div className="note warn" role="alert">{st.status === "error" ? st.error || "WhatsApp did not accept the link." : "The QR code expired."}</div>
+            <div className="actions"><button className="btn btn-ink" type="button" onClick={start}>Show a new QR code</button><button className="btn-text" type="button" onClick={onCancel}>Cancel</button></div>
+          </>
+        )}
+      </div>
+      <aside className="guide">
+        <b>How to scan</b>
+        <ol>
+          <li>Open WhatsApp on your phone.</li>
+          <li>Tap <b>Settings</b> (iPhone) or <b>⋮ Menu</b> (Android).</li>
+          <li>Tap <b>Linked devices → Link a device</b>.</li>
+          <li>Point the camera at this code.</li>
+        </ol>
+        <p className="hint">Copixio reads only the groups you choose and never sends messages. Remove it any time in WhatsApp → Linked devices.</p>
+      </aside>
+    </div>
+  );
+}
+
+function WhatsAppTile({ wa, setWa, hasExchange }) {
+  const [open, setOpen] = useState(false);
+  const connected = wa.status === "connected";
+  async function logout() {
+    if (!window.confirm("Disconnect WhatsApp? Your WhatsApp groups stop trading until you connect again.")) return;
+    const j = await api("/api/whatsapp", "POST", { action: "logout" });
+    if (j.ok) setWa({ status: "none" });
+  }
   return (
     <article className="tile tile-wide">
       <header className="tile-h">
-        <span className="tile-mark" style={{ background: "#5865F2" }} aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24"><path fill="#fff" d="M19.3 5.3A16.6 16.6 0 0 0 15.2 4l-.5 1a15.3 15.3 0 0 0-5.4 0l-.5-1a16.5 16.5 0 0 0-4.1 1.3C2.1 9.2 1.4 13 1.7 16.7a16.7 16.7 0 0 0 5 2.5l1.1-1.7a10.8 10.8 0 0 1-1.7-.8l.4-.3a11.9 11.9 0 0 0 11 0l.4.3c-.5.3-1.1.6-1.7.8l1.1 1.7a16.6 16.6 0 0 0 5-2.5c.4-4.3-.7-8-3-11.4ZM8.7 14.5c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Zm6.6 0c-1 0-1.8-.9-1.8-2s.8-2 1.8-2 1.8.9 1.8 2-.8 2-1.8 2Z"/></svg>
+        <span className="tile-mark" style={{ background: WA_GREEN }} aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#fff" d="M12 2.2A9.8 9.8 0 0 0 3.6 17l-1.4 4.8 4.9-1.3A9.8 9.8 0 1 0 12 2.2Zm0 17.9a8.1 8.1 0 0 1-4.1-1.1l-.3-.2-2.9.8.8-2.8-.2-.3A8.1 8.1 0 1 1 12 20.1Zm4.5-6c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.6 6.6 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.4-.3Z" /></svg>
         </span>
-        <div><h3>Discord</h3><p className="hint">Reads signal channels you follow into your own server</p></div>
-        {dc.channels > 0 ? <span className="pill ok">{dc.channels} linked</span> : <span className="pill info">Not linked</span>}
+        <div><h3>WhatsApp</h3><p className="hint">Reads the WhatsApp groups you choose</p></div>
+        {connected ? <span className="pill ok">Connected</span> : wa.status === "logged_out" ? <span className="pill bad">Link ended</span> : <span className="pill info">Not connected</span>}
       </header>
-      <div className="tile-f">
-        <ol className="dc-steps">
-          <li>Add the Copixio bot to your own Discord server.</li>
-          <li>In the signal community, press <i>Follow</i> on its announcement channel and send it to a channel in your server.</li>
-          <li>In Signal groups → Add groups → Discord, get a code and post it in that channel.</li>
-        </ol>
-        {dc.ready ? (
-          <div className="actions">
-            {dc.invite && <a className="btn btn-line" href={dc.invite} target="_blank" rel="noopener noreferrer">Add Copixio bot</a>}
-            <a className="btn btn-ink" href="/app/groups?add=1">Link a Discord channel</a>
-          </div>
-        ) : <span className="hint">Discord opens as soon as it is switched on for Copixio.</span>}
-        <span className="hint">Copixio never logs in to your Discord account; only the bot reads the channels you link.</span>
-      </div>
+      {connected ? (
+        <>
+          <ul className="acct"><li>
+            <div className="row-main"><b>{wa.name || "WhatsApp account"}</b><span className="hint">{wa.phone}</span></div>
+            <div className="row-side"><button className="btn-text danger" type="button" onClick={logout}>Disconnect</button></div>
+          </li></ul>
+          <div className="tile-f"><a className="btn btn-ink" href="/app/groups?add=wa">Choose WhatsApp groups</a></div>
+        </>
+      ) : !open ? (
+        <div className="tile-f">
+          {wa.status === "logged_out" && <div className="note warn" role="status">Copixio was removed from WhatsApp → Linked devices. Scan again to keep reading your groups.</div>}
+          <ul className="trust-list">
+            <li>Only the groups you pick are read; private chats never.</li>
+            <li>Copixio never sends a message from your WhatsApp.</li>
+            <li>Remove it any time, here or in WhatsApp → Linked devices.</li>
+          </ul>
+          <button className="btn btn-ink" type="button" disabled={!hasExchange} onClick={() => setOpen(true)}>Connect WhatsApp</button>
+          {!hasExchange && <span className="hint">Connect Binance or KuCoin above first; WhatsApp comes next.</span>}
+        </div>
+      ) : (
+        <WaLogin onDone={(w) => { setWa(w); setOpen(false); }} onCancel={() => setOpen(false)} />
+      )}
     </article>
   );
 }
 
-// ---------------------------------------------------------------- MetaTrader 5: a token for the free Copixio EA
 function Mt5Tile({ accounts, onAdd, onUpdate, onRemove, startOpen = false }) {
   const meta = exchangeMeta("mt5");
   const [busy, setBusy] = useState(false);
@@ -387,9 +467,10 @@ function Mt5Tile({ accounts, onAdd, onUpdate, onRemove, startOpen = false }) {
   );
 }
 
-export default function ConnectionsClient({ initialExchanges, initialTelegram, serverIp, configured, discord = { ready: false, invite: null, channels: 0 } }) {
+export default function ConnectionsClient({ initialExchanges, initialTelegram, serverIp, configured, initialWhatsApp = { status: "none" } }) {
   const [list, setList] = useState(initialExchanges);
   const [tg, setTg] = useState(initialTelegram);
+  const [wa, setWa] = useState(initialWhatsApp);
   const add = (x) => setList((l) => [...l, x]);
   const upd = (x) => setList((l) => l.map((y) => (y.id === x.id ? x : y)));
   const rem = (id) => setList((l) => l.filter((y) => y.id !== id));
@@ -426,7 +507,7 @@ export default function ConnectionsClient({ initialExchanges, initialTelegram, s
       </section>
       <h2 className="sec-title">Signals</h2>
       <TelegramTile tg={tg} setTg={setTg} groupsHref="/app/groups?add=1" hasExchange={list.some((x) => x.status === "ok")} configured={configured} />
-      <DiscordTile dc={discord} />
+      <WhatsAppTile wa={wa} setWa={setWa} hasExchange={list.some((x) => x.status === "ok")} />
     </>
   );
 }

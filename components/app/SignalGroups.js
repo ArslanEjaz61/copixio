@@ -52,7 +52,7 @@ function Senders({ group, g, set }) {
       <div className="rsec-t"><b>Who can post signals</b><span className="hint">Messages from anyone else are shown in the signal log but never traded.</span></div>
       <div className="rsec-b">
         <Seg value={g.senderMode} onChange={set("senderMode")} options={[["all", "Everyone"], ["admins", "Admins only"], ["selected", "Chosen people"]]} />
-        {g.senderMode === "admins" && <span className="hint">Only the group&apos;s admins{group.source === "discord" ? " (and the posts Discord brings in through Follow)" : " (and the channel's own posts)"} can trigger a trade.</span>}
+        {g.senderMode === "admins" && <span className="hint">Only the group&apos;s admins{group.source === "whatsapp" ? "" : " (and the channel's own posts)"} can trigger a trade.</span>}
         {g.senderMode === "selected" && (
           people === null ? <span className="hint">Loading the people who posted here…</span> : known.size === 0 ? <span className="hint">Nobody has posted in this group since you added it. Come back after the first messages arrive.</span> : (
             <ul className="snd-list">{[...known.values()].map((p) => (
@@ -135,7 +135,7 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
     <div className="rules">
       <div className="rules-h">
         <Avatar title={group.title} size={44} />
-        <div className="row-main"><h3>{group.title}</h3><span className="hint">{group.source === "discord" ? "Discord channel" : group.kind === "channel" ? "Channel" : "Group"}</span></div>
+        <div className="row-main"><h3>{group.title}</h3><span className="hint">{group.source === "whatsapp" ? "WhatsApp group" : group.kind === "channel" ? "Telegram channel" : "Telegram group"}</span></div>
         <span className={`pill ${g.enabled ? "ok" : "wait"}`}>{g.enabled ? "Trading" : "Off"}</span>
       </div>
 
@@ -252,68 +252,57 @@ function Rules({ group, exchanges, onSaved, onRemoved }) {
   );
 }
 
-// ---------------------------------------------------------------- 1 Dec: link a Discord channel (bot + Follow + one-time code)
-function DiscordLinker({ onAdd }) {
-  const [info, setInfo] = useState(null);
-  const [code, setCode] = useState(null);
-  const [state, setState] = useState(null); // waiting | linked | expired | error
+// ---------------------------------------------------------------- 6 Dec (owner): the user's WhatsApp groups (Discord removed)
+function WhatsAppPicker({ onAdd, onClose, tabs }) {
+  const [chats, setChats] = useState(null);
   const [err, setErr] = useState(null);
-  const [copied, setCopied] = useState(false);
-  useEffect(() => { let live = true; api("/api/discord").then((j) => { if (live) { if (j.ok) setInfo(j); else setErr(j.error); } }); return () => { live = false; }; }, []);
-  useEffect(() => {
-    if (!code || state !== "waiting") return;
-    let n = 0;
-    const t = setInterval(async () => {
-      n++;
-      const j = await api(`/api/discord?code=${encodeURIComponent(code)}`);
-      if (j.status === "linked") { clearInterval(t); setState("linked"); if (j.group) onAdd(j.group); }
-      else if (j.status === "error") { clearInterval(t); setState("error"); setErr(j.error); }
-      else if (j.status === "expired" || n > 450) { clearInterval(t); setState("expired"); }
-    }, 2000);
-    return () => clearInterval(t);
-  }, [code, state, onAdd]);
-  async function getCode() {
-    setErr(null); setCopied(false);
-    const j = await api("/api/discord", "POST");
-    if (!j.ok) return setErr(j.error);
-    setCode(j.code); setState("waiting");
-  }
-  async function copy() { try { await navigator.clipboard.writeText(code); setCopied(true); } catch { /* select it by hand */ } }
-  if (!info && !err) return <p className="hint">Loading…</p>;
-  if (info && !info.ready) return <div className="note warn" role="status">Discord opens as soon as it is switched on for Copixio.</div>;
+  const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(null);
+  const load = useCallback(async (fresh) => {
+    setErr(null);
+    if (fresh) setChats(null);
+    const j = await api(`/api/whatsapp/chats${fresh ? "?fresh=1" : ""}`);
+    if (j.ok) setChats(j.chats); else setErr(j.error);
+  }, []);
+  useEffect(() => { load(false); }, [load]);
+  const shown = useMemo(() => (chats || []).filter((c) => (c.title || "").toLowerCase().includes(q.toLowerCase())), [chats, q]);
   return (
-    <div className="dc-link">
-      <ol className="dc-steps">
-        <li><b>Add the Copixio bot to your own Discord server.</b> Make a free server if you have none.
-          {info?.invite && <div><a className="btn btn-line sm" href={info.invite} target="_blank" rel="noopener noreferrer">Add Copixio bot</a></div>}</li>
-        <li><b>Follow the signal channel into your server.</b> In the signal community, open its announcement channel, press <i>Follow</i> and choose your server and a channel in it. New signals then appear in your channel.</li>
-        <li><b>Post this code in that channel.</b> The bot answers “Linked”, and the channel shows up here.
-          <div className="dc-code-row">
-            {code ? <><code className="dc-code">{code}</code><button className="btn-text" type="button" onClick={copy}>{copied ? "Copied" : "Copy"}</button></>
-              : <button className="btn btn-ink sm" type="button" onClick={getCode}>Get a code</button>}
-          </div>
-          {state === "waiting" && <span className="hint" role="status">Waiting for the code in your channel… It works for 15 minutes.</span>}
-          {state === "linked" && <span className="pill ok">Linked. Set its rules on the left.</span>}
-          {state === "expired" && <span className="hint">That code expired. <button className="btn-text" type="button" onClick={getCode}>Get a new one</button></span>}
-        </li>
-      </ol>
-      {err && <div className="note bad" role="alert">{err}</div>}
-      <p className="hint">Only channels you can post in can be linked. Copixio never logs in to your Discord account.</p>
+    <div className="picker" role="region" aria-label="Add groups from WhatsApp" ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
+      <div className="picker-h"><b>Your WhatsApp groups</b><span className="actions"><button className="btn-text" type="button" onClick={() => load(true)}>Refresh</button><button className="btn-text" type="button" onClick={onClose}>Done</button></span></div>
+      {tabs}
+      <input className="input" placeholder="Search by name" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+      {err && <div className="note bad" role="alert">{err}{/Connect WhatsApp/.test(err) && <> <a className="btn-text" href="/app/connections">Go to Connections</a></>}</div>}
+      {!chats && !err && <p className="hint">Loading your groups from WhatsApp…</p>}
+      {chats && (
+        <ul className="picker-list">
+          {shown.length === 0 && <li className="hint">{q ? `Nothing matches “${q}”.` : "Your WhatsApp is not in any group yet."}</li>}
+          {shown.map((c) => (
+            <li key={c.chatId}>
+              <Avatar title={c.title} size={32} />
+              <div className="row-main"><b>{c.title}</b><span className="hint">WhatsApp group{c.size ? ` · ${c.size} members` : ""}{c.announce ? " · admins post" : ""}</span></div>
+              {c.added ? <span className="pill ok">Added</span> : (
+                <button className="btn btn-line sm" type="button" disabled={adding === c.chatId} onClick={async () => {
+                  setAdding(c.chatId);
+                  const j = await api("/api/whatsapp/chats", "POST", { jid: c.jid });
+                  setAdding(null);
+                  if (j.ok) { onAdd(j.group); setChats((cs) => cs.map((x) => (x.chatId === c.chatId ? { ...x, added: true } : x))); } else setErr(j.error);
+                }}>{adding === c.chatId ? "Adding…" : "Add"}</button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">Copixio reads only the groups you add here and never sends a message.</p>
     </div>
   );
 }
 
-// ---------------------------------------------------------------- picker of the user's Telegram chats
-function Picker({ onAdd, onClose, telegram = true, discord = false }) {
-  const [tab, setTab] = useState(telegram ? "telegram" : "discord");
-  if (tab === "discord") return (
-    <div className="picker" role="region" aria-label="Add a Discord channel" ref={(el) => el?.scrollIntoView?.({ block: "nearest" })}>
-      <div className="picker-h"><b>Add a Discord channel</b><button className="btn-text" type="button" onClick={onClose}>Done</button></div>
-      {telegram && discord && <Seg value={tab} onChange={setTab} options={[["telegram", "Telegram"], ["discord", "Discord"]]} />}
-      <DiscordLinker onAdd={onAdd} />
-    </div>
-  );
-  return <TelegramPicker onAdd={onAdd} onClose={onClose} tabs={discord ? <Seg value={tab} onChange={setTab} options={[["telegram", "Telegram"], ["discord", "Discord"]]} /> : null} />;
+// ---------------------------------------------------------------- picker: Telegram or WhatsApp
+function Picker({ onAdd, onClose, telegram = true, whatsapp = false, startTab }) {
+  const [tab, setTab] = useState(startTab === "whatsapp" && whatsapp ? "whatsapp" : telegram ? "telegram" : "whatsapp");
+  const tabs = telegram && whatsapp ? <Seg value={tab} onChange={setTab} options={[["telegram", "Telegram"], ["whatsapp", "WhatsApp"]]} /> : null;
+  if (tab === "whatsapp") return <WhatsAppPicker onAdd={onAdd} onClose={onClose} tabs={tabs} />;
+  return <TelegramPicker onAdd={onAdd} onClose={onClose} tabs={tabs} />;
 }
 
 function TelegramPicker({ onAdd, onClose, tabs }) {
@@ -353,17 +342,17 @@ function TelegramPicker({ onAdd, onClose, tabs }) {
   );
 }
 
-export default function SignalGroups({ initialGroups, exchanges, connected, discord = false, openPicker = false }) {
+export default function SignalGroups({ initialGroups, exchanges, connected, whatsapp = false, openPicker = false, startTab = "telegram" }) {
   const [groups, setGroups] = useState(initialGroups);
   const [sel, setSel] = useState(initialGroups[0]?.id || null);
   // 24 Nov: "Choose signal groups" opens the list of the user's Telegram chats first
-  const [picking, setPicking] = useState((connected || discord) && (openPicker || initialGroups.length === 0));
+  const [picking, setPicking] = useState((connected || whatsapp) && (openPicker || initialGroups.length === 0));
   const on = groups.filter((g) => g.enabled).length;
   const added = useCallback((g) => { setGroups((gs) => (gs.some((x) => x.id === g.id) ? gs : [...gs, g])); setSel(g.id); }, []);
 
-  if (!connected && !discord && groups.length === 0) return (
+  if (!connected && !whatsapp && groups.length === 0) return (
     <section className="panel"><div className="next-card">
-      <div><h2>Connect Telegram first</h2><p>Copixio reads signals from the Telegram groups you choose. Connect your Telegram account, then come back to pick groups.</p></div>
+      <div><h2>Connect Telegram or WhatsApp first</h2><p>Copixio reads signals from the Telegram and WhatsApp groups you choose. Connect your account, then come back to pick groups.</p></div>
       <a className="btn btn-cta" href="/app/connections">Go to Connections</a>
     </div></section>
   );
@@ -375,9 +364,9 @@ export default function SignalGroups({ initialGroups, exchanges, connected, disc
         <span className="hint"><b className="num">{on}</b> trading · <b className="num">{groups.length}</b> followed</span>
         <button className="btn btn-ink" type="button" onClick={() => setPicking(true)}>Add groups</button>
       </div>
-      {picking && <Picker telegram={connected} discord={discord} onClose={() => setPicking(false)} onAdd={added} />}
+      {picking && <Picker telegram={connected} whatsapp={whatsapp} startTab={startTab} onClose={() => setPicking(false)} onAdd={added} />}
       {groups.length === 0 ? (
-        <section className="panel"><div className="empty"><b>No groups yet</b><span>Add the Telegram groups, channels or Discord channels whose signals you want traded.</span></div></section>
+        <section className="panel"><div className="empty"><b>No groups yet</b><span>Add the Telegram groups and channels, or the WhatsApp groups, whose signals you want traded.</span></div></section>
       ) : (
         <section className="panel grp-layout">
           <nav className="grp-list" aria-label="Followed groups">

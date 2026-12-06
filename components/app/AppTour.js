@@ -68,7 +68,7 @@ const PAGES = [
     { el: byHeading(".panel", "Account loss limits"), title: "Account loss limits", text: "Limits for your whole account per day, week and month. When one is reached, no new trade opens until the period ends." },
   ] },
   { path: "/app/billing", name: "Billing", steps: [
-    { el: byHeading(".panel", "Choose a plan"), title: "Plans", text: "Your plan decides how many groups can trade at once and how many exchange accounts you can connect." },
+    { el: byHeading(".panel", "Choose a plan"), title: "Plans", text: "Your plan decides how many groups can trade at once and how many exchange accounts you can connect. Click a plan to pay by card or USDT, or get it free with our Binance referral link." },
     { el: byHeading(".panel", "Payments"), title: "Payments", text: "Your payments and the date your plan runs until." },
   ] },
   { path: "/app/settings", name: "Settings", steps: [

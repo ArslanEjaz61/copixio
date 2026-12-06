@@ -18,7 +18,7 @@ export default async function AdminPayments() {
 
   return (
     <>
-      <div className="ap-top"><div><h1>Payments</h1><p>USDT (TRC20) payments users sent. Check each TXID on Tronscan before you approve it: approval starts the plan at once.</p></div></div>
+      <div className="ap-top"><div><h1>Payments</h1><p>USDT (TRC20) payments and Binance referral claims. Check each TXID on Tronscan, or find the UID in the Binance referral list, before you approve: approval starts the plan at once.</p></div></div>
 
       <section className="panel">
         <div className="panel-h"><h2>Waiting for approval ({pending.length})</h2><span className="hint">Oldest first</span></div>
@@ -30,8 +30,10 @@ export default async function AdminPayments() {
                 <td className="hint">{when(p.createdAt)}</td>
                 <td><Link href={`/admin/users/${p.userId}`}><b>{who(p)?.name || "–"}</b></Link><span className="hint">{who(p)?.email || "deleted user"}</span></td>
                 <td>{PLANS[p.plan]?.name} × {p.months} month{p.months > 1 ? "s" : ""}</td>
-                <td className="r num"><b>{usd(p.amountUsdt)}</b> USDT</td>
-                <td><a className="hint mono" style={{ wordBreak: "break-all" }} href={`https://tronscan.org/#/transaction/${encodeURIComponent(p.txid)}`} target="_blank" rel="noopener noreferrer">{p.txid}</a></td>
+                <td className="r num">{p.method === "referral" ? <b>Referral</b> : <><b>{usd(p.amountUsdt)}</b> USDT</>}</td>
+                <td>{p.method === "referral"
+                  ? <><b className="mono">Binance UID {p.binanceUid}</b><span className="hint">{p.uidVerified ? "Matches their connected Binance key" : "Not checked against a key (none connected)"}</span></>
+                  : <a className="hint mono" style={{ wordBreak: "break-all" }} href={`https://tronscan.org/#/transaction/${encodeURIComponent(p.txid)}`} target="_blank" rel="noopener noreferrer">{p.txid}</a>}</td>
                 <td><PaymentActions id={String(p._id)} /></td>
               </tr>))}
             </tbody></table></div>
@@ -48,10 +50,10 @@ export default async function AdminPayments() {
                 <td className="hint">{when(p.decidedAt || p.createdAt)}</td>
                 <td><Link href={`/admin/users/${p.userId}`}><b>{who(p)?.name || "–"}</b></Link><span className="hint">{who(p)?.email || "deleted user"}</span></td>
                 <td>{PLANS[p.plan]?.name} × {p.months}</td>
-                <td className="r num">{usd(p.amountUsdt)}</td>
+                <td className="r num">{p.method === "referral" ? "Referral" : usd(p.amountUsdt)}</td>
                 <td><span className={`pill ${p.status === "approved" ? "ok" : "bad"}`}>{p.status === "approved" ? "Approved" : "Rejected"}</span>{p.note && <span className="hint">{p.note}</span>}</td>
                 <td className="hint">{admins.get(String(p.decidedBy))?.name || "–"}</td>
-                <td><a className="hint mono" style={{ wordBreak: "break-all" }} href={`https://tronscan.org/#/transaction/${encodeURIComponent(p.txid)}`} target="_blank" rel="noopener noreferrer">{String(p.txid).slice(0, 18)}…</a></td>
+                <td>{p.method === "referral" ? <span className="hint mono">UID {p.binanceUid}</span> : <a className="hint mono" style={{ wordBreak: "break-all" }} href={`https://tronscan.org/#/transaction/${encodeURIComponent(p.txid)}`} target="_blank" rel="noopener noreferrer">{String(p.txid).slice(0, 18)}…</a>}</td>
               </tr>))}
             </tbody></table></div>
         )}

@@ -32,7 +32,7 @@ export async function POST(req) {
       u.plan = p.plan; u.planUntil = addMonths(u.trial ? null : keep, p.months); u.trial = false; await u.save();
       await notify(u, `✅ Payment confirmed. Your ${p.plan} plan is active until ${u.planUntil.toDateString()}. The bot is on.`);
     } else {
-      await notify(u, `⚠️ We could not confirm your payment (TXID ${p.txid}).${b.note ? ` ${b.note}` : ""} Reply to support if you think this is wrong.`);
+      await notify(u, `⚠️ We could not confirm your ${p.method === "referral" ? `Binance referral sign-up (UID ${p.binanceUid})` : `payment (TXID ${p.txid})`}.${b.note ? ` ${b.note}` : ""} Reply to support if you think this is wrong.`);
     }
     return ok();
   }

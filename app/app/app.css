@@ -396,3 +396,26 @@
 .pay-steps li > span { display: block; }
 .pay-step-act { display: flex !important; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 @media (max-width: 560px) { .pay-body { padding-left: 16px; } }
+
+/* 6 Dec (owner/Raid): Affiliates page */
+.aff-how { margin: 0; padding: 18px 22px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; list-style: none; counter-reset: aff; border-bottom: 1px solid var(--line); }
+.aff-how li { counter-increment: aff; display: grid; gap: 6px; align-content: start; padding: 16px; border-radius: 10px; background: var(--paper); }
+.aff-how li::before { content: counter(aff); width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 700 .85rem var(--font-body); background: var(--ink); color: var(--on-ink); }
+.aff-how b { font-family: var(--font-display); }
+.aff-how span { color: var(--muted); line-height: 1.5; font-size: .95rem; }
+.panel > .aff-how:last-child { border-bottom: 0; }
+.aff-join { max-width: 620px; }
+.aff-handle { display: flex; align-items: stretch; border: 1px solid var(--line-2); border-radius: 8px; overflow: hidden; background: var(--surface); }
+.aff-handle span { display: flex; align-items: center; padding: 0 10px 0 12px; background: var(--paper); color: var(--muted); font-family: var(--font-mono); border-right: 1px solid var(--line); white-space: nowrap; }
+.aff-handle .input { border: 0; border-radius: 0; font-family: var(--font-mono); }
+.aff-handle:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(192, 138, 46, .25); }
+.aff-handle .input:focus { box-shadow: none; }
+.aff-link-body { padding: 18px 22px; display: grid; gap: 14px; border-bottom: 1px solid var(--line); }
+.aff-sum { margin: 0; font-size: 1.02rem; line-height: 1.55; }
+.aff-kpis { grid-template-columns: repeat(4, 1fr); }
+.aff-kpis > div:first-child b { font-size: 1.3rem; }
+.aff-wallet { grid-template-columns: 1.6fr 1fr 1fr; border-bottom: 1px solid var(--line); }
+.aff-row { display: flex; gap: 10px; }
+.aff-row .input { flex: 1; min-width: 0; }
+.btn.is-off { opacity: .5; pointer-events: none; }
+@media (max-width: 760px) { .aff-how { grid-template-columns: 1fr; } .aff-kpis { grid-template-columns: repeat(2, 1fr); } .aff-wallet { grid-template-columns: 1fr 1fr 1fr; } }

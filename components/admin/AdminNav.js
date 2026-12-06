@@ -6,6 +6,7 @@ export const ADMIN_NAV = [
   ["/admin", "Overview"],
   ["/admin/users", "Users"],
   ["/admin/payments", "Payments"],
+  ["/admin/affiliates", "Affiliates"],
   ["/admin/trades", "Trades"],
   ["/admin/signals", "Signals"],
 ];

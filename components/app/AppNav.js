@@ -12,6 +12,7 @@ export const NAV = [
   ["/app/manual", "Manual trade"],
   ["/app/risk", "Risk & safety"],
   ["/app/billing", "Billing"],
+  ["/app/affiliates", "Affiliates"], // 6 Dec (owner/Raid)
   ["/app/settings", "Settings"],
 ];
 

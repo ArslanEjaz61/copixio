@@ -17,6 +17,7 @@ export default function AuthForm({ mode }) {
   const signup = mode === "signup";
 
   useEffect(() => { const r = sp.get("ref"); if (r) { try { localStorage.setItem("cx_ref", r); } catch { /* private mode */ } } }, [sp]);
+  useEffect(() => { const a = sp.get("aff"); if (a) { try { localStorage.setItem("cx_aff", a); } catch { /* private mode */ } } }, [sp]); // 6 Dec: affiliate link
   useEffect(() => {
     if (wait <= 0) return undefined;
     const t = setTimeout(() => setWait((w) => w - 1), 1000);
@@ -25,7 +26,9 @@ export default function AuthForm({ mode }) {
 
   function goIn() {
     const next = sp.get("next") || "";
-    router.replace(signup ? "/app?welcome=1" : /^\/(app|admin)(\/[\w\-/]*)?$/.test(next) ? next : "/app");
+    const okNext = /^\/(app|admin)(\/[\w\-/]*)?$/.test(next);
+    // 6 Dec: "Sign up as an affiliate" goes straight to the Affiliates page (no trading tour)
+    router.replace(signup ? (next === "/app/affiliates" ? next : "/app?welcome=1") : okNext ? next : "/app");
     router.refresh();
   }
 
@@ -42,6 +45,8 @@ export default function AuthForm({ mode }) {
     if (signup) {
       const ref = sp.get("ref") || (() => { try { return localStorage.getItem("cx_ref"); } catch { return null; } })();
       if (ref) body.ref = ref; // 3 Dec: invite code
+      const aff = sp.get("aff") || (() => { try { return localStorage.getItem("cx_aff"); } catch { return null; } })();
+      if (aff) body.aff = aff; // 6 Dec: affiliate handle
       body.name = f.get("name"); if (["starter", "pro", "desk"].includes(plan)) body.plan = plan;
       body.agree = f.get("agree") === "on"; // 3 Dec: Terms of Use + Risk Disclaimer
       if (!body.agree) { setErr("To create an account, accept the Terms of Use and the Risk Disclaimer."); setField("agree"); setBusy(false); return; }
@@ -108,6 +113,9 @@ export default function AuthForm({ mode }) {
 
   return (
     <form className="au-form" onSubmit={onSubmit} noValidate>
+      {signup && /^[a-z0-9_]{3,20}$/.test(sp.get("aff") || "") && Number(sp.get("bonus")) > 0 && (
+        <div className="note ok" role="status">Invited by <b>@{sp.get("aff")}</b>: you get <b>{Number(sp.get("bonus"))} extra free days</b> on your trial.</div>
+      )}
       {signup && (
         <div className="field">
           <label htmlFor="name">Your name</label>

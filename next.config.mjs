@@ -11,6 +11,10 @@ const nextConfig = {
   poweredByHeader: false,
   // GramJS and mongoose run as plain Node modules on the server (not bundled)
   serverExternalPackages: ["telegram", "mongoose", "ioredis", "ccxt"],
+  // 6 Dec (owner/Raid): affiliate links look like copixio.com/@handle
+  async rewrites() {
+    return [{ source: "/@:handle", destination: "/a/:handle" }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

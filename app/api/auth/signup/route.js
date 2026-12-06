@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { Consent, User } from "@/lib/models";
 import { SIGNUP_STATEMENT, TERMS_VERSION, consentMeta } from "@/lib/terms";
 import { inviterFor } from "@/lib/referral";
+import { liveAffiliate, trialBonus } from "@/lib/affiliate";
+import { cookies } from "next/headers";
 import { clientMeta, codeSignup, createSession, hashPassword, issueCode, issueToken, sameOrigin } from "@/lib/auth";
 import { limit } from "@/lib/rate";
 import { sendCodeEmail, sendVerifyEmail } from "@/lib/mail";
@@ -14,6 +16,7 @@ const Body = z.object({
   password: z.string().min(10, "Use at least 10 characters").max(200),
   plan: z.enum(["starter", "pro", "desk"]).optional(),
   ref: z.string().trim().max(20).optional(), // 3 Dec: a friend's invite code
+  aff: z.string().trim().max(20).optional(), // 6 Dec: the affiliate handle from copixio.com/@handle
   // 3 Dec (owner): no account without accepting the Terms of Use and the Risk Disclaimer
   agree: z.boolean({ required_error: "To create an account, accept the Terms of Use and the Risk Disclaimer." })
     .refine((v) => v === true, "To create an account, accept the Terms of Use and the Risk Disclaimer."),
@@ -47,6 +50,12 @@ export async function POST(req) {
     termsVersion: TERMS_VERSION, termsAcceptedAt: new Date() };
   const user = existing ? Object.assign(existing, fields) : new User(fields);
   if (body.ref && !user.referredBy) user.referredBy = await inviterFor(body.ref, body.email);
+  // 6 Dec (owner/Raid): came through an affiliate link -> extra free trial days (the affiliate earns when this user pays)
+  if (!user.affiliateId) {
+    const aff = await liveAffiliate(body.aff || (await cookies()).get("cx_aff")?.value);
+    if (aff && String(aff.userId) !== String(user._id)) user.affiliateId = aff._id;
+  }
+  if (user.trial && trialDays > 0 && trialBonus(user)) user.planUntil = new Date(Date.now() + (trialDays + trialBonus(user)) * 864e5);
   // the proof first, then the account flag (a failure in between leaves no flag without proof)
   await Consent.create({ userId: user._id, kind: "terms", version: TERMS_VERSION, statement: SIGNUP_STATEMENT, email: body.email,
     emailVerified: false, via: "signup", ...(await consentMeta(req)) });

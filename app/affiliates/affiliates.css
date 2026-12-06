@@ -1,0 +1,15 @@
+.afl { max-width: 1040px; margin: 0 auto; padding: 28px 24px 72px; display: grid; gap: 40px; color: var(--text); }
+.afl-top { display: flex; align-items: center; }
+.afl-hero { display: grid; gap: 18px; max-width: 760px; padding-top: 24px; }
+.afl-eyebrow { margin: 0; font: 700 .8rem var(--font-body); letter-spacing: .1em; text-transform: uppercase; color: var(--brass-ink); }
+.afl-hero h1 { margin: 0; font: 800 clamp(2rem, 4.4vw, 3.1rem)/1.08 var(--font-display); letter-spacing: -.025em; text-wrap: balance; }
+.afl-lead { margin: 0; font-size: 1.12rem; line-height: 1.6; color: var(--muted); max-width: 62ch; }
+.afl-lead b { color: var(--text); }
+.afl-cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 6px; }
+.afl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.afl-grid > div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; display: grid; gap: 8px; align-content: start; }
+.afl-grid b { font: 700 1.05rem var(--font-display); }
+.afl-grid p { margin: 0; color: var(--muted); line-height: 1.55; }
+.afl-fine { margin: 0; color: var(--muted); font-size: .9rem; }
+.afl-fine a { color: inherit; text-decoration: underline; }
+@media (max-width: 760px) { .afl-grid { grid-template-columns: 1fr; } }

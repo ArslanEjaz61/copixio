@@ -6,6 +6,7 @@ import { SIGNUP_STATEMENT, consentMeta } from "@/lib/terms";
 import { checkCode, createSession, issueCode, sameOrigin } from "@/lib/auth";
 import { limit } from "@/lib/rate";
 import { sendCodeEmail } from "@/lib/mail";
+import { trialBonus } from "@/lib/affiliate";
 
 // 24 Nov: finish sign-up with the 6-digit code from the email.
 // POST { email, code }          -> confirms the email, starts the trial, signs in
@@ -50,7 +51,7 @@ export async function POST(req) {
   // confirmed: the free trial counts from now
   const trialDays = Number(process.env.TRIAL_DAYS ?? 7);
   const set = { emailVerifiedAt: new Date(), lastLoginAt: new Date() };
-  if (user.trial && trialDays > 0) set.planUntil = new Date(Date.now() + trialDays * 864e5);
+  if (user.trial && trialDays > 0) set.planUntil = new Date(Date.now() + (trialDays + trialBonus(user)) * 864e5); // 6 Dec: + affiliate days
   await User.updateOne({ _id: user._id }, { $set: set });
   // 3 Dec: the Terms accepted at sign-up, now tied to a confirmed email
   if (user.termsVersion) await Consent.create({ userId: user._id, kind: "terms", version: user.termsVersion, statement: SIGNUP_STATEMENT,

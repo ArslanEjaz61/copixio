@@ -8,6 +8,37 @@ async function post(body) {
   return { ok: !!r && r.ok, error: j.error || (!r ? "Could not reach Copixio. Try again." : undefined) };
 }
 
+// 6 Dec (owner/Raid): an affiliate's payout and pause / switch-on buttons
+export function AffiliateActions({ id, status, balance }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  async function run(body, ask) {
+    if (ask && !window.confirm(ask)) return;
+    setBusy(true); setErr(null);
+    const j = await post(body);
+    setBusy(false);
+    if (j.ok) router.refresh(); else setErr(j.error);
+  }
+  function payout() {
+    const a = window.prompt(`Amount sent in USDT (balance ${balance})`, balance > 0 ? String(balance) : "");
+    if (a === null) return;
+    const amount = Number(a);
+    if (!(amount > 0)) { setErr("Enter an amount above 0."); return; }
+    const note = window.prompt("Note for the affiliate, e.g. the TXID (optional)") || undefined;
+    run({ action: "affPayout", affiliateId: id, amount, note });
+  }
+  return (
+    <span className="actions">
+      <button className="btn btn-ink sm" type="button" disabled={busy} onClick={payout}>Record payout</button>
+      {status === "active"
+        ? <button className="btn-text danger" type="button" disabled={busy} onClick={() => run({ action: "affStatus", affiliateId: id, status: "disabled" }, "Pause this affiliate link? New sign-ups will not count.")}>Pause</button>
+        : <button className="btn-text" type="button" disabled={busy} onClick={() => run({ action: "affStatus", affiliateId: id, status: "active" })}>Switch on</button>}
+      {err && <span className="hint err" role="alert">{err}</span>}
+    </span>
+  );
+}
+
 export function PaymentActions({ id }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
